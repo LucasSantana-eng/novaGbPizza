@@ -667,7 +667,8 @@
         if (!found) throw new Error(`O produto ${draft.name} mudou ou foi removido do cardápio.`);
         item = { name: found.n, category: found.c, qty: draft.qty, price: Number(found.p), det: [], obs: draft.obs || '' };
       } else if (draft.kind === 'pizza') {
-        const { SIZES, PZ, DOCE, promotionPrice } = window.GabryelleMenu;
+        const { SIZES, promotionPrice } = window.GabryelleMenu;
+        const { PZ, DOCE } = window.GabryelleMenu.pizzaFlavors(menu);
         const flavors = draft.flavors || [];
         const max = Array.isArray(menu.mf) ? Number(menu.mf[draft.size]) : 0;
         if (!SIZES[draft.size] || !Number.isInteger(max) || max < 1 || !flavors.length || flavors.length > max ||
@@ -762,7 +763,7 @@
       if (!pizzaRascunho || !cardapio) return;
       const normalize = value => String(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
       const search = normalize(document.getElementById('pizzaBusca').value.trim());
-      const { PZ, DOCE } = window.GabryelleMenu;
+      const { PZ, DOCE } = window.GabryelleMenu.pizzaFlavors(cardapio);
       const flavors = pizzaRascunho.sweet ? [...DOCE, ...PZ] : [...PZ, ...DOCE];
       const max = Number(cardapio.mf[pizzaRascunho.size]);
       document.getElementById('pizzaLimite').textContent = `Escolha até ${max} sabor(es). Na pizza mista vale o maior preço.`;
@@ -774,7 +775,7 @@
 
     window.selecionarSaborPizza = (index, checked) => {
       if (!pizzaRascunho || !cardapio) return;
-      const { PZ, DOCE } = window.GabryelleMenu;
+      const { PZ, DOCE } = window.GabryelleMenu.pizzaFlavors(cardapio);
       const flavors = pizzaRascunho.sweet ? [...DOCE, ...PZ] : [...PZ, ...DOCE];
       const flavor = flavors[index]?.[0];
       if (!flavor) return;

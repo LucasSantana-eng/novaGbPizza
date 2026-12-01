@@ -105,6 +105,22 @@ test('preços do catálogo usam as promoções e categorias configuradas no caix
     assert.equal(shared.menuItems(menu, 3).find(item => item.n === 'Água').p, 8);
 });
 
+test('sabores personalizados aparecem no catálogo compartilhado por tipo', () => {
+    const shared = require('../menu-compartilhado.js');
+    const menu = {
+        cats: {}, customItems: [], promotionDays: [], promoPrices: {},
+        customFlavors: [
+            { name: 'Sabor da casa', description: 'Queijo especial', sweet: false },
+            { name: 'Doce da casa', description: 'Chocolate', sweet: true }
+        ]
+    };
+    const flavors = shared.pizzaFlavors(menu);
+    assert.ok(flavors.PZ.some(entry => entry[0] === 'Sabor da casa'));
+    assert.ok(flavors.DOCE.some(entry => entry[0] === 'Doce da casa'));
+    assert.equal(shared.menuItems(menu).find(item => item.f === 'Doce da casa').pz, 1);
+    assert.ok(!shared.pizzaFlavors({}).PZ.some(entry => entry[0] === 'Sabor da casa'));
+});
+
 test('alteração de preço sincronizada atualiza o cardápio sem perder a categoria', () => {
     const begin = html.indexOf('    function normalizarCardapio(');
     const finish = html.indexOf('    window.abrirCardapio', begin);

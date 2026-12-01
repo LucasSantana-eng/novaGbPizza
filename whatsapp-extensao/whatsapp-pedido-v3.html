@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nova GB Pizza - Painel de Pedidos v3.0</title>
+  <link rel="stylesheet" href="whatsapp-pedido-v3.css">
+</head>
+<body>
+  <!-- TELA DE LOGIN -->
+  <div id="telaLogin" class="tela-login ativo">
+    <div class="login-container">
+      <div class="login-header">
+        <h1>🍕 Nova GB Pizza</h1>
+        <p>Autenticação do atendente</p>
+      </div>
+
+      <div class="login-form">
+        <div class="form-group">
+          <label class="input-label" for="loginUsuario">👤 Usuário</label>
+          <select id="loginUsuario" class="input-field" disabled>
+            <option value="">Carregando usuários...</option>
+          </select>
+          <button type="button" class="btn btn-secondary" id="btnAtualizarUsuarios">Atualizar usuários</button>
+        </div>
+
+        <div class="form-group">
+          <label class="input-label" for="loginPin">🔑 PIN</label>
+          <input 
+            type="password" 
+            id="loginPin" 
+            class="input-field" 
+            placeholder="Digite seu PIN"
+            autocomplete="off"
+            inputmode="numeric"
+            maxlength="8"
+          >
+        </div>
+
+        <button type="button" class="btn btn-primary" id="btnLogin">
+          🔓 Fazer Login
+        </button>
+
+        <div id="loginErro" class="erro-mensagem" role="alert" style="display: none;"></div>
+      </div>
+
+      <div class="login-info">
+        <small>🔒 Suas credenciais são usadas apenas para esta sessão</small>
+      </div>
+    </div>
+  </div>
+
+  <!-- TELA PRINCIPAL -->
+  <div id="telaPrincipal" class="tela-principal">
+    <div class="container">
+      <!-- HEADER -->
+      <header class="header">
+        <div class="header-top">
+          <h1>Nova GB Pizza</h1>
+          <button type="button" class="btn-logout" id="btnLogout" title="Fazer logout">🚪</button>
+        </div>
+        <p class="subtitle" id="subtitleCaixa">Lançar Pedido</p>
+        <p class="user-info" id="userInfo">Carregando...</p>
+        <button type="button" class="btn btn-secondary" id="btnAtualizarCardapio">Atualizar cardápio</button>
+        <p id="cardapioStatus" role="status"></p>
+        <nav class="atalhos-pedido" aria-label="Atalhos do pedido">
+          <a href="#secaoEndereco" id="atalhoEndereco">Endereço</a>
+          <a href="#secaoItens">Itens</a>
+          <a href="#secaoFinalizar">Finalizar</a>
+        </nav>
+      </header>
+
+      <!-- TIPO DE SERVIÇO -->
+      <div class="form-section">
+        <label class="label">Tipo de Serviço</label>
+        <div class="service-selector">
+          <button class="service-btn active" data-service="DELIVERY">
+            🚗 Delivery
+          </button>
+          <button class="service-btn" data-service="RETIRADA">
+            🏪 Retirada
+          </button>
+        </div>
+      </div>
+
+      <!-- DADOS DO CLIENTE -->
+      <div class="form-section">
+        <label class="label">Dados do Cliente</label>
+        <p id="contatoStatus" role="status">Abra uma conversa para identificar o contato.</p>
+        <button type="button" class="btn btn-secondary" id="btnUsarContato">Usar dados da conversa</button>
+        
+        <div class="form-group">
+          <label class="input-label">Nome *</label>
+          <input 
+            type="text" 
+            id="clienteNome" 
+            class="input-field" 
+            placeholder="Nome do cliente"
+            autocomplete="name"
+          >
+        </div>
+
+        <div class="form-group">
+          <label class="input-label">Telefone *</label>
+          <input 
+            type="tel" 
+            id="clienteTelefone" 
+            class="input-field" 
+            placeholder="(XX) XXXXX-XXXX"
+            maxlength="15"
+            autocomplete="tel"
+          >
+        </div>
+      </div>
+
+      <!-- ENDEREÇO (Apenas para Delivery) -->
+      <div class="form-section" id="secaoEndereco" style="display: none;">
+        <details id="detalhesEndereco">
+        <summary class="label">Endereço de Entrega</summary>
+        
+        <div class="endereco-grid">
+        <div class="form-group">
+          <label class="input-label" for="enderecoRua">Rua *</label>
+          <input 
+            type="text" 
+            id="enderecoRua" 
+            class="input-field" 
+            placeholder="Nome da rua"
+          >
+        </div>
+
+          <div class="form-group">
+            <label class="input-label" for="enderecoNumero">Número *</label>
+            <input 
+              type="text" 
+              id="enderecoNumero" 
+              class="input-field" 
+              placeholder="Número"
+            >
+          </div>
+          <div class="form-group">
+            <label class="input-label" for="enderecoComplemento">Complemento</label>
+            <input 
+              type="text" 
+              id="enderecoComplemento" 
+              class="input-field" 
+              placeholder="Apt, sala..."
+            >
+          </div>
+        <div class="form-group">
+          <label class="input-label" for="enderecoBairro">Bairro *</label>
+          <input 
+            type="text" 
+            id="enderecoBairro" 
+            class="input-field" 
+            placeholder="Bairro"
+          >
+        </div>
+
+        <div class="form-group">
+          <label class="input-label" for="enderecoPonto">Ponto de Referência</label>
+          <input 
+            type="text" 
+            id="enderecoPonto" 
+            class="input-field" 
+            placeholder="Próximo a..."
+          >
+        </div>
+
+        <div class="form-group">
+          <label class="input-label" for="taxaEntregaSelect">Taxa de Entrega *</label>
+          <div class="select-wrapper">
+            <select id="taxaEntregaSelect" class="input-field">
+              <option value="">Selecione uma taxa...</option>
+            </select>
+          </div>
+          <small>Valores disponíveis no caixa; não são cadastrados por bairro.</small>
+        </div>
+        </div>
+        </details>
+      </div>
+
+      <!-- ITENS DO PEDIDO -->
+      <div class="form-section" id="secaoItens">
+        <div class="items-header">
+          <label class="label">Itens do Pedido</label>
+          <button type="button" class="btn-add-item" id="btnAdicionarItem" disabled>+ Item</button>
+        </div>
+
+        <div id="listaItens" class="items-list">
+          <!-- Itens serão adicionados aqui dinamicamente -->
+        </div>
+
+        <div class="totals-section">
+          <div class="total-row">
+            <span>Subtotal:</span>
+            <strong id="subtotalValue">R$ 0,00</strong>
+          </div>
+          <div class="total-row" id="rowTaxaEntrega" style="display: none;">
+            <span>Taxa de Entrega:</span>
+            <strong id="taxaEntregaValue">R$ 0,00</strong>
+          </div>
+          <div class="total-row total-final">
+            <span>Total:</span>
+            <strong id="totalValue">R$ 0,00</strong>
+          </div>
+        </div>
+      </div>
+
+      <!-- PAGAMENTO -->
+      <div class="form-section">
+        <label class="label">Forma de Pagamento</label>
+
+        <div class="payment-methods">
+          <label class="payment-option">
+            <input type="radio" name="pagamento" value="DINHEIRO" checked>
+            <span class="radio-label">💵 Dinheiro</span>
+          </label>
+          <label class="payment-option">
+            <input type="radio" name="pagamento" value="PIX">
+            <span class="radio-label">🔷 PIX</span>
+          </label>
+          <label class="payment-option">
+            <input type="radio" name="pagamento" value="CARTAO">
+            <span class="radio-label">💳 Cartão</span>
+          </label>
+        </div>
+
+        <!-- Campo de Troco (apenas para Dinheiro) -->
+        <div class="form-group" id="secaoTroco" style="display: none;">
+          <label class="input-label">Valor Recebido (Troco)</label>
+          <div class="input-with-prefix">
+            <span class="prefix">R$</span>
+            <input 
+              type="number" 
+              id="valorRecebido" 
+              class="input-field" 
+              placeholder="0.00"
+              step="0.01"
+              min="0"
+            >
+          </div>
+          <div class="change-info" id="infoTroco"></div>
+        </div>
+      </div>
+
+      <!-- OBSERVAÇÕES -->
+      <div class="form-section">
+        <label class="label">Observações</label>
+        <textarea 
+          id="observacoes" 
+          class="textarea-field" 
+          placeholder="Deixe uma mensagem adicional..."
+          rows="2"
+        ></textarea>
+      </div>
+
+      <!-- BOTÕES DE AÇÃO -->
+      <div class="form-section" id="secaoFinalizar">
+        <p id="pedidoStatus" role="status"></p>
+        <p id="impressaoStatus" role="status"></p>
+        <button type="button" class="btn btn-secondary" id="btnDescartarPendencia" hidden>Descartar pendência após conferir o caixa</button>
+      </div>
+      <div class="form-section actions">
+        <button type="button" class="btn btn-secondary" id="btnLimpar">🗑️ Limpar</button>
+        <button type="button" class="btn btn-primary" id="btnEnviar">✓ Lançar pedido</button>
+      </div>
+      <div class="form-section" id="secaoComanda" hidden>
+        <label class="input-label" for="comandaTexto">Cópia da comanda</label>
+        <textarea id="comandaTexto" class="textarea-field" rows="8" readonly></textarea>
+        <button type="button" class="btn btn-secondary" id="btnCopiarComanda">Copiar comanda</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL PARA ADICIONAR ITEM -->
+  <div id="modalItem" class="modal" style="display: none;">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2>Adicionar Item</h2>
+        <button type="button" class="btn-close" id="btnFecharModal">&times;</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="form-group">
+          <span class="input-label">1. Categoria</span>
+          <div id="categoriasItens" class="categorias-itens" aria-label="Categorias do cardápio"></div>
+          <select id="itemCategoria" hidden aria-hidden="true" tabindex="-1"></select>
+        </div>
+        <div class="form-group">
+          <label class="input-label" for="itemBusca">Buscar produto</label>
+          <input type="search" id="itemBusca" class="input-field" placeholder="Digite o nome do produto">
+        </div>
+        <div class="form-group">
+          <span class="input-label">2. Produto *</span>
+          <div id="produtosItens" class="produtos-itens" aria-label="Produtos disponíveis"></div>
+          <select id="itemProduto" hidden aria-hidden="true" tabindex="-1"></select>
+        </div>
+
+        <div id="opcoesPizza" style="display: none;">
+          <div class="form-group">
+            <label class="input-label" for="pizzaTamanho">Tamanho *</label>
+            <select id="pizzaTamanho" class="input-field"></select>
+          </div>
+          <div class="form-group">
+            <label class="input-label" for="pizzaBusca">Buscar sabor</label>
+            <input type="search" id="pizzaBusca" class="input-field" placeholder="Digite o sabor">
+          </div>
+          <div class="form-group">
+            <span class="input-label">3. Sabores * <span id="pizzaLimite"></span></span>
+            <div id="pizzaSabores" class="pizza-opcoes"></div>
+          </div>
+          <div class="form-group">
+            <span class="input-label">Acréscimos</span>
+            <div id="pizzaAcrescimos" class="pizza-opcoes"></div>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="input-label">Quantidade *</label>
+          <input 
+            type="number" 
+            id="itemQuantidade" 
+            class="input-field" 
+            placeholder="1"
+            value="1"
+            min="1"
+            step="1"
+          >
+        </div>
+
+        <div class="form-group">
+          <label class="input-label">Descrição/Sabor</label>
+          <input 
+            type="text" 
+            id="itemDescricao" 
+            class="input-field" 
+            placeholder="Ex: Mozzarela, 2 sabores, borda..."
+          >
+        </div>
+
+        <div class="form-group">
+          <label class="input-label">Valor Unitário *</label>
+          <div class="input-with-prefix">
+            <span class="prefix">R$</span>
+            <input 
+              type="number" 
+              id="itemPreco" 
+              class="input-field" 
+              placeholder="0.00"
+              step="0.01"
+              min="0"
+              readonly
+            >
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="btnCancelarItem">Cancelar</button>
+        <button type="button" class="btn btn-primary" id="btnConfirmarItem">Adicionar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts -->
+  <script src="menu-compartilhado.js"></script>
+  <script src="supabase-config.js"></script>
+  <script src="whatsapp-pedido-v3.js"></script>
+</body>
+</html>

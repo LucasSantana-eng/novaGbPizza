@@ -114,6 +114,61 @@ test('automatic printing schedules an order only once per browser session', asyn
     assert.equal(printCount, 1);
 });
 
+test('aviso de pedido confirmado não inclui dados e não propaga falha do canal', async () => {
+    const sent = [];
+    const errors = [];
+    const context = {
+        supabaseClient: {},
+        printAgentPresenceChannel: { send: async message => { sent.push(message); return 'ok'; } },
+        console: { warn: (...args) => errors.push(args), error: (...args) => errors.push(args) }
+    };
+    const notify = extractFunction(
+        '        async function notifyCommittedOrder(',
+        '        function sharedPrintAgentId(',
+        'notifyCommittedOrder', context
+    );
+    await notify();
+    assert.deepEqual(JSON.parse(JSON.stringify(sent)), [
+        { type: 'broadcast', event: 'table-order-committed', payload: {} }
+    ]);
+    context.printAgentPresenceChannel.send = async () => { throw new Error('offline'); };
+    await assert.doesNotReject(notify());
+    assert.equal(errors.length, 1);
+});
+
+test('pedido do caixa solicita aviso imediato apenas depois de salvar com sucesso', async () => {
+    const elements = new Map();
+    const element = id => {
+        if (!elements.has(id)) elements.set(id, { value: '', checked: false, classList: { add() {} } });
+        return elements.get(id);
+    };
+    element('o-type').value = 'BALCAO';
+    element('o-pay').value = 'Pagar depois';
+    element('o-print').checked = true;
+    let saved = false;
+    const events = [];
+    const context = {
+        cashStatusSyncPending: false, deliveryEditPending: false, supabaseClient: {},
+        syncSharedState: async () => true, cart: [{ name: 'Pizza' }], currentUser: { id: 1, name: 'Caixa' },
+        S: { menu: { svc: 10 } }, $: element, cartTaxa: () => 0, cartSvc: () => 0,
+        finalize: order => { order.id = 1; return order; },
+        save: async () => { events.push('salvar'); return saved; },
+        notifyCommittedOrder: () => { events.push('aviso'); },
+        scheduleAutomaticOrderPrint: () => { events.push('imprimir'); },
+        toast() {}, renderCart() {}, cliLoaded: false
+    };
+    const createOrder = extractFunction(
+        '        async function createOrder(',
+        '        function receive(',
+        'createOrder', context
+    );
+    await createOrder();
+    assert.deepEqual(events, ['salvar']);
+    saved = true;
+    await createOrder();
+    assert.deepEqual(events, ['salvar', 'salvar', 'aviso', 'imprimir']);
+});
+
 test('table additions use distinct print keys for the same order without reprinting a retry', async () => {
     const printed = [];
     const context = {
@@ -568,9 +623,9 @@ test('table and delivery order numbers are prominent on their receipts', async (
     assert.match(optionalService, /1x Pizza<\/span><span>30<\/span>/);
 });
 
-test('logo appears only on table closing and delivery cashier receipts, never kitchen tickets', async () => {
+test('receipts never request a logo', async () => {
     const context = {
-        thermalBrandMarkup: async includeLogo => `${includeLogo ? '<img class="tk-logo">' : ''}<div>Restaurante</div>`,
+        thermalBrandMarkup: async (...args) => { assert.equal(args.length, 0); return '<div>Restaurante</div>'; },
         where: order => order.type, esc: String, money: String,
         S: { menu: { ac: [] } }, qzSettings: { layoutDensity: 'compact', options: {} },
         tkEnd: '', window: {}
@@ -587,9 +642,9 @@ test('logo appears only on table closing and delivery cashier receipts, never ki
         ['kitchen', order, false],
         ['kitchen', { ...order, type: 'DELIVERY' }, false],
         ['kitchen', { ...order, type: 'DELIVERY', editNotice: { at: Date.now(), by: 'Caixa', before: {}, after: {} } }, false],
-        ['caixa', { ...order, accountPreview: true }, true],
-        ['caixa', { ...order, paid: true }, true],
-        ['caixa', { ...order, type: 'DELIVERY' }, true],
+        ['caixa', { ...order, accountPreview: true }, false],
+        ['caixa', { ...order, paid: true }, false],
+        ['caixa', { ...order, type: 'DELIVERY' }, false],
         ['caixa', order, false],
         ['caixa', { ...order, type: 'BALCAO' }, false],
         ['cancel', { ...order, type: 'DELIVERY' }, false]
@@ -601,7 +656,7 @@ test('logo appears only on table closing and delivery cashier receipts, never ki
     }
 });
 
-test('receipt without a logo retains the header and does not fetch the image', async () => {
+test('receipt header never fetches a logo', async () => {
     let fetches = 0;
     const context = {
         thermalLogoDataUrlPromise: undefined,
@@ -616,17 +671,15 @@ test('receipt without a logo retains the header and does not fetch the image', a
         'thermalBrandMarkup',
         context
     );
-    const markup = await brand(false);
+    const markup = await brand();
     assert.match(markup, /Restaurante/);
     assert.match(markup, /Pizzaria/);
     assert.match(markup, /Contato/);
     assert.doesNotMatch(markup, /tk-logo/);
     assert.equal(fetches, 0);
-    await assert.rejects(brand(), /Logo indisponível/);
-    assert.equal(fetches, 1);
 });
 
-test('delivery cashier receipt highlights drinks and displays a larger, labelled change amount', async () => {
+test('delivery cashier receipt highlights drinks and displays a compact, labelled change amount', async () => {
     const context = {
         thermalBrandMarkup: async () => '', where: order => order.type,
         esc: String, money: value => `R$ ${Number(value).toFixed(2)}`,
@@ -649,7 +702,7 @@ test('delivery cashier receipt highlights drinks and displays a larger, labelled
         ]
     };
     const receipt = await thermalMarkup('caixa', order);
-    assert.match(html, /\.tk-change\s*\{[^}]*font-size:\s*22px;[^}]*font-weight:\s*900/);
+    assert.match(html, /\.tk-change\s*\{[^}]*font-size:\s*16px;[^}]*font-weight:\s*900/);
     assert.match(html, /\.tk-beverage\s*\{[^}]*font-size:\s*16px;[^}]*font-weight:\s*900/);
     assert.match(receipt, /class="tk-change"[\s\S]*Receber:<\/span><span>R\$ 50\.00[\s\S]*Troco:<\/span><span>R\$ 17\.00/);
     assert.match(receipt, /<span class="tk-beverage">1x Refrigerante<\/span>/);
@@ -668,7 +721,7 @@ test('delivery cashier receipt highlights drinks and displays a larger, labelled
     assert.match(pickup, /Troco para R\$ 50\.00/);
 });
 
-test('legacy delivery cashier ticket prints prominent change and bold item names', async () => {
+test('legacy delivery cashier ticket prints change in normal size and bold item names', async () => {
     const source = fs.readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8');
     const calls = [];
     const printer = {};
@@ -689,7 +742,7 @@ test('legacy delivery cashier ticket prints prominent change and bold item names
     });
     const drinkIndex = calls.findIndex(call => call[0] === 'println' && call[1] === '1x Suco');
     assert.deepEqual(calls[drinkIndex - 1], ['bold', true]);
-    assert.ok(calls.some(call => call[0] === 'setTextSize' && call[1] === 1 && call[2] === 2));
+    assert.ok(!calls.some(call => call[0] === 'setTextSize'));
     assert.ok(calls.some(call => call[0] === 'leftRight' && call[1] === 'RECEBER' && call[2] === 'R$ 50.00'));
     assert.ok(calls.some(call => call[0] === 'leftRight' && call[1] === 'TROCO' && call[2] === 'R$ 17.00'));
 });
@@ -846,6 +899,7 @@ test('closing a table persists adjustments and payment allocations including a f
     extractFunction('        function calculateTableAdjustments(', '        function createMesaBill(', 'calculateTableAdjustments', context);
     extractFunction('        function calculatePaymentAmounts(', '        function readPaymentDraft(', 'calculatePaymentAmounts', context);
     extractFunction('        function readPaymentDraft(', '        function updateTablePaymentAdjustments(', 'readPaymentDraft', context);
+    extractFunction('        function allocateServiceFeeCents(', '        function paidServiceFeeCents(', 'allocateServiceFeeCents', context);
     const confirm = extractFunction('        function confirmOrderPayment(', '        function cancelOrder(', 'confirmOrderPayment', context);
     await confirm();
     assert.equal(orders[0].total, 0);
@@ -855,6 +909,56 @@ test('closing a table persists adjustments and payment allocations including a f
     assert.equal(orders[1].svc, 0);
     assert.equal(context.S.caixa.movs.reduce((sum, movement) => sum + movement.v, 0), 20);
     assert.equal(context.S.caixa.movs.length, 2);
+    assert.ok(context.S.caixa.movs.every(movement => movement.serviceFeePaidCents === 0));
+});
+
+test('table payment records proportional service once even when the discount covers one order', async () => {
+    const orders = [
+        { id: 1, type: 'MESA', mesa: 2, total: 110, svc: 10, items: [] },
+        { id: 2, type: 'MESA', mesa: 2, total: 100, svc: 0, items: [] }
+    ];
+    const context = {
+        S: { orders, caixa: { movs: [] } }, paymentSaving: false, orderCancellationPending: false,
+        supabaseClient: null, pendingPaymentTarget: { mesaNumber: 2, orderIds: ['1', '2'] },
+        caixaAberto: () => true, mesaOrders: () => orders, isOrderOpen: order => !order.paid,
+        readPaymentDraft: () => ({
+            result: { remainingCents: 0, payments: [{ method: 'PIX', amountCents: 10000 }], changeCents: 0 },
+            adjustments: { removeService: false, discounts: [11000, 0] }
+        }),
+        where: () => 'Mesa 2', money: String, save: async () => true,
+        closePaymentModal() {}, renderAll() {}, toast() {}
+    };
+    extractFunction('        function allocateServiceFeeCents(', '        function paidServiceFeeCents(', 'allocateServiceFeeCents', context);
+    const confirm = extractFunction('        function confirmOrderPayment(', '        function cancelOrder(', 'confirmOrderPayment', context);
+    await confirm();
+    assert.equal(context.S.caixa.movs[0].serviceFeePaidCents, 476);
+    assert.equal(context.S.caixa.movs[1].serviceFeePaidCents, 0);
+    assert.equal(context.S.caixa.movs.reduce((sum, movement) => sum + movement.v, 0), 100);
+});
+
+test('table payment records the paid service once while retaining both payment amounts', async () => {
+    const orders = [{ id: 1, type: 'MESA', mesa: 2, total: 110, svc: 10, items: [] }];
+    const context = {
+        S: { orders, caixa: { movs: [] } }, paymentSaving: false, orderCancellationPending: false,
+        supabaseClient: null, pendingPaymentTarget: { mesaNumber: 2, orderIds: ['1'] },
+        caixaAberto: () => true, mesaOrders: () => orders, isOrderOpen: order => !order.paid,
+        readPaymentDraft: () => ({
+            result: {
+                remainingCents: 0, payments: [{ method: 'PIX', amountCents: 3300 }, { method: 'Dinheiro', amountCents: 7700 }],
+                cashReceivedCents: 7700, changeCents: 0
+            },
+            adjustments: { removeService: false, discounts: [0] }
+        }),
+        where: () => 'Mesa 2', money: String, save: async () => true,
+        closePaymentModal() {}, renderAll() {}, toast() {}
+    };
+    extractFunction('        function allocateServiceFeeCents(', '        function paidServiceFeeCents(', 'allocateServiceFeeCents', context);
+    const confirm = extractFunction('        function confirmOrderPayment(', '        function cancelOrder(', 'confirmOrderPayment', context);
+    await confirm();
+    assert.equal(context.S.caixa.movs[0].serviceFeePaidCents, 1000);
+    assert.equal(context.S.caixa.movs[1].serviceFeePaidCents, undefined);
+    assert.equal(context.S.caixa.movs[0].v, 33);
+    assert.equal(context.S.caixa.movs[1].v, 77);
 });
 
 test('a table can be fully discounted and closed without a payment', async () => {
@@ -889,12 +993,14 @@ test('a table can be fully discounted and closed without a payment', async () =>
     extractFunction('        function calculateTableAdjustments(', '        function createMesaBill(', 'calculateTableAdjustments', context);
     extractFunction('        function calculatePaymentAmounts(', '        function readPaymentDraft(', 'calculatePaymentAmounts', context);
     extractFunction('        function readPaymentDraft(', '        function updateTablePaymentAdjustments(', 'readPaymentDraft', context);
+    extractFunction('        function allocateServiceFeeCents(', '        function paidServiceFeeCents(', 'allocateServiceFeeCents', context);
     const confirm = extractFunction('        function confirmOrderPayment(', '        function cancelOrder(', 'confirmOrderPayment', context);
     await confirm();
     assert.equal(orders[0].paid, true);
     assert.equal(orders[0].total, 0);
     assert.equal(orders[0].discount, 20);
     assert.equal(context.S.caixa.movs[0].v, 0);
+    assert.equal(context.S.caixa.movs[0].serviceFeePaidCents, 0);
 });
 
 test('table preview asks for printer presence and waits for a response before sending', async () => {
@@ -1132,13 +1238,16 @@ test('filtering pizza flavors keeps selected flavors available and shows an empt
     const flavorsList = { innerHTML: '' };
     const context = {
         pm: { d: 0, fl: ['Calabresa'], flavorSearch: 'calab' },
+        S: { menu: {} },
         DOCE: [],
         PZ: [
             ['Calabresa', 'Mussarela e calabresa'],
             ['Frango', 'Mussarela e frango']
         ],
-        $: id => id === 'pm-flavor-list' ? flavorsList : null
+        $: id => id === 'pm-flavor-list' ? flavorsList : null,
+        esc: String
     };
+    context.window = { GabryelleMenu: { pizzaFlavors: () => ({ PZ: context.PZ, DOCE: context.DOCE }) } };
     extractFunction(
         '        function pizzaFlavorMatches(',
         '        function renderPMFlavors(',
@@ -1172,8 +1281,10 @@ test('pizza builder offers savory and sweet flavors together and keeps selection
         SIZES: ['Pequena', 'Média', 'Grande', 'Família'],
         renderPM() {},
         toast() {},
-        $: () => flavorsList
+        $: () => flavorsList,
+        esc: String
     };
+    context.window = { GabryelleMenu: { pizzaFlavors: () => ({ PZ: context.PZ, DOCE: context.DOCE }) } };
     extractFunction('        function pizzaFlavorMatches(', '        function renderPMFlavors(', 'pizzaFlavorMatches', context);
     const renderPMFlavors = extractFunction('        function renderPMFlavors(', '        function renderPM()', 'renderPMFlavors', context);
     const pmFl = extractFunction('        function pmFl(', '        function pmAc(', 'pmFl', context);
@@ -1205,6 +1316,7 @@ test('mixed pizza uses the greater effective price and requires both prices to b
         toast: message => messages.push(message),
         closePizza() {}
     };
+    context.window = { GabryelleMenu: { pizzaFlavors: () => ({ PZ: context.PZ, DOCE: context.DOCE }) } };
     const pmPrice = extractFunction('        function isMixedPizza()', '        function pmSet(', 'pmPrice', context);
     const addPizza = extractFunction('        function addPizza()', '        // ---------- Carrinho ----------', 'addPizza', context);
 
@@ -1219,6 +1331,31 @@ test('mixed pizza uses the greater effective price and requires both prices to b
     context.S.menu.pd[2] = 80;
     context.pm.fl = ['Brigadeiro'];
     assert.equal(pmPrice(), 65);
+});
+
+test('adding a pizza flavor persists it and rejects duplicate names', async () => {
+    const shared = require('../menu-compartilhado.js');
+    const nodes = {
+        'pizza-flavor-name': { value: ' Doce especial ' },
+        'pizza-flavor-description': { value: ' Chocolate ' },
+        'pizza-flavor-type': { value: 'doce' }
+    };
+    const messages = [];
+    let saves = 0;
+    const context = {
+        S: { menu: {} }, window: { GabryelleMenu: shared },
+        $: id => nodes[id], canManagePromotions: () => true,
+        save: async () => { saves++; return true; },
+        renderCardapioAdmin() {}, renderMenu() {}, toast: message => messages.push(message)
+    };
+    const add = extractFunction('        async function addPizzaFlavor()', '        function setP(', 'addPizzaFlavor', context);
+    await add();
+    assert.equal(saves, 1);
+    assert.equal(context.S.menu.customFlavors[0].name, 'Doce especial');
+    assert.equal(context.S.menu.customFlavors[0].sweet, true);
+    await add();
+    assert.equal(saves, 1);
+    assert.match(messages.at(-1), /Já existe/);
 });
 
 test('online checkout payload matches the order bridge contract', () => {
@@ -1710,6 +1847,86 @@ test('admin order history cleanup leaves active orders and persists deletion tom
     assert.deepEqual(JSON.parse(JSON.stringify(context.S.deletedOrderHistoryIds)), ['10']);
     assert.ok(context.S.caixa.movs[0].orderSnapshot);
     assert.equal(saved, true);
+});
+
+test('closing cash persists the session without automatically printing it', async () => {
+    let printed = 0;
+    let persisted = 0;
+    const nodes = {
+        'close-cash-withdrawal': { value: '5' },
+        'close-cash-next-initial': { value: '10' }
+    };
+    const context = {
+        S: {
+            caixa: { id: 1, status: 'ABERTO', movs: [
+                { type: 'Venda', orderId: 2, orderType: 'MESA', serviceFeePaidCents: 90 },
+                { type: 'Venda', orderId: 3, orderType: 'MESA' }
+            ] },
+            caixaHistory: [],
+            orders: [{ id: 2, type: 'MESA', total: 9.9, svc: 1, discount: 1.1 },
+                { id: 3, type: 'MESA', total: 11, svc: 1 }]
+        },
+        currentUser: { name: 'Caixa' }, selectedCashHistoryId: null, cashHistoryRequestedDate: '',
+        deliveryDispatchPending: false, orderCancellationPending: false, cashStatusSyncPending: false,
+        $: id => nodes[id], caixaAberto: () => true,
+        caixaResumo: () => ({ drawerCash: 20 }), newCaixa: () => ({}),
+        persistCashStatusForOnlineOrders: async () => { persisted++; },
+        printCaixa: async () => { printed++; },
+        closeCashModal() {}, renderAll() {}, syncRealtimeOnlineOrders() {}, toast() {},
+        isOrderOpen: () => false
+    };
+    extractFunction('        function paidServiceFeeCents(', '        function serviceFeeReport(', 'paidServiceFeeCents', context);
+    const close = extractFunction('        async function confirmCloseCash()', '        // ---------- Impressão térmica', 'confirmCloseCash', context);
+    await close();
+    assert.equal(persisted, 1);
+    assert.equal(printed, 0);
+    assert.equal(context.S.caixaHistory.length, 1);
+    assert.equal(context.S.caixaHistory[0].remainingCash, 15);
+    assert.equal(context.S.caixaHistory[0].movs[0].serviceFeePaidCents, 90);
+    assert.equal(context.S.caixaHistory[0].movs[1].serviceFeePaidCents, 100);
+    assert.equal(context.S.orders.length, 0);
+});
+
+test('cash history stays hidden until a date is explicitly requested', () => {
+    const nodes = {
+        'caixa-history-date': { value: '', innerHTML: '' },
+        'caixa-history-list': { innerHTML: '' },
+        'caixa-history-detail': {
+            innerHTML: '',
+            classList: {
+                hidden: false,
+                add() { this.hidden = true; },
+                toggle(_name, hidden) { this.hidden = hidden; }
+            }
+        },
+        'clear-cash-history': { classList: { toggle() {} } }
+    };
+    const context = {
+        $: id => nodes[id],
+        S: { caixaHistory: [{ id: '1', closedAt: '2026-01-02', summary: { sales: 10, drawerCash: 10 } }] },
+        selectedCashHistoryId: null, cashHistoryRequestedDate: '',
+        caixaClosedAt: session => session.closedAt, caixaDateKey: date => date,
+        caixaDateLabel: date => date, caixaDateTime: date => date,
+        caixaRelatorioHtml: () => 'Detalhes da sessão',
+        isAdmin: () => false, esc: String, money: String, toast() {}
+    };
+    const render = extractFunction('        function renderCaixaHistory()', '        async function limparHistoricoCaixa()', 'renderCaixaHistory', context);
+    render();
+    assert.equal(nodes['caixa-history-list'].innerHTML, '');
+    assert.equal(nodes['caixa-history-detail'].classList.hidden, true);
+    nodes['caixa-history-date'].value = '2026-01-02';
+    render();
+    assert.equal(nodes['caixa-history-list'].innerHTML, '');
+    context.mostrarHistoricoCaixa();
+    assert.match(nodes['caixa-history-list'].innerHTML, /Sessão 1/);
+    assert.equal(nodes['caixa-history-detail'].classList.hidden, true);
+    context.selectedCashHistoryId = '1';
+    render();
+    assert.equal(nodes['caixa-history-detail'].innerHTML, 'Detalhes da sessão');
+    context.cashHistoryRequestedDate = '';
+    render();
+    assert.equal(nodes['caixa-history-list'].innerHTML, '');
+    assert.equal(nodes['caixa-history-detail'].innerHTML, '');
 });
 
 test('cash history cleanup requires administrator and tombstones cleared sessions', async () => {

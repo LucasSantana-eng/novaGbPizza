@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nova GB Pizza - Painel de Pedidos</title>
+  <link rel="stylesheet" href="whatsapp-pedido.css">
+</head>
+<body>
+  <div class="container">
+    <!-- HEADER -->
+    <header class="header">
+      <h1>Nova GB Pizza</h1>
+      <p class="subtitle">Lançar Pedido</p>
+    </header>
+
+    <!-- TIPO DE SERVIÇO -->
+    <div class="form-section">
+      <label class="label">Tipo de Serviço</label>
+      <div class="service-selector">
+        <button class="service-btn active" data-service="DELIVERY">
+          🚗 Delivery
+        </button>
+        <button class="service-btn" data-service="RETIRADA">
+          🏪 Retirada
+        </button>
+      </div>
+    </div>
+
+    <!-- DADOS DO CLIENTE -->
+    <div class="form-section">
+      <label class="label">Dados do Cliente</label>
+      
+      <div class="form-group">
+        <label class="input-label">Nome *</label>
+        <input 
+          type="text" 
+          id="clienteNome" 
+          class="input-field" 
+          placeholder="Nome do cliente"
+          autocomplete="name"
+        >
+      </div>
+
+      <div class="form-group">
+        <label class="input-label">Telefone *</label>
+        <input 
+          type="tel" 
+          id="clienteTelefone" 
+          class="input-field" 
+          placeholder="(XX) XXXXX-XXXX"
+          maxlength="15"
+          autocomplete="tel"
+        >
+      </div>
+    </div>
+
+    <!-- ENDEREÇO (Apenas para Delivery) -->
+    <div class="form-section" id="secaoEndereco" style="display: none;">
+      <label class="label">Endereço de Entrega</label>
+      
+      <div class="form-group">
+        <label class="input-label">Rua *</label>
+        <input 
+          type="text" 
+          id="enderecoRua" 
+          class="input-field" 
+          placeholder="Nome da rua"
+        >
+      </div>
+
+      <div class="form-row">
+        <div class="form-group" style="flex: 1;">
+          <label class="input-label">Número *</label>
+          <input 
+            type="text" 
+            id="enderecoNumero" 
+            class="input-field" 
+            placeholder="Número"
+          >
+        </div>
+        <div class="form-group" style="flex: 1;">
+          <label class="input-label">Complemento</label>
+          <input 
+            type="text" 
+            id="enderecoComplemento" 
+            class="input-field" 
+            placeholder="Apt, sala..."
+          >
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="input-label">Bairro *</label>
+        <input 
+          type="text" 
+          id="enderecoBairro" 
+          class="input-field" 
+          placeholder="Bairro"
+        >
+      </div>
+
+      <div class="form-group">
+        <label class="input-label">Ponto de Referência</label>
+        <input 
+          type="text" 
+          id="enderecoPonto" 
+          class="input-field" 
+          placeholder="Próximo a..."
+        >
+      </div>
+
+      <div class="form-group">
+        <label class="input-label">Taxa de Entrega</label>
+        <div class="input-with-prefix">
+          <span class="prefix">R$</span>
+          <input 
+            type="number" 
+            id="taxaEntrega" 
+            class="input-field" 
+            placeholder="0.00"
+            step="0.01"
+            min="0"
+          >
+        </div>
+      </div>
+    </div>
+
+    <!-- ITENS DO PEDIDO -->
+    <div class="form-section">
+      <div class="items-header">
+        <label class="label">Itens do Pedido</label>
+        <button type="button" class="btn-add-item" id="btnAdicionarItem">+ Adicionar Item</button>
+      </div>
+
+      <div id="listaItens" class="items-list">
+        <!-- Itens serão adicionados aqui dinamicamente -->
+      </div>
+
+      <div class="totals-section">
+        <div class="total-row">
+          <span>Subtotal:</span>
+          <strong id="subtotalValue">R$ 0,00</strong>
+        </div>
+        <div class="total-row" id="rowTaxaEntrega" style="display: none;">
+          <span>Taxa de Entrega:</span>
+          <strong id="taxaEntregaValue">R$ 0,00</strong>
+        </div>
+        <div class="total-row total-final">
+          <span>Total:</span>
+          <strong id="totalValue">R$ 0,00</strong>
+        </div>
+      </div>
+    </div>
+
+    <!-- PAGAMENTO -->
+    <div class="form-section">
+      <label class="label">Forma de Pagamento</label>
+
+      <div class="payment-methods">
+        <label class="payment-option">
+          <input type="radio" name="pagamento" value="DINHEIRO" checked>
+          <span class="radio-label">💵 Dinheiro</span>
+        </label>
+        <label class="payment-option">
+          <input type="radio" name="pagamento" value="PIX">
+          <span class="radio-label">🔷 PIX</span>
+        </label>
+        <label class="payment-option">
+          <input type="radio" name="pagamento" value="CARTAO">
+          <span class="radio-label">💳 Cartão</span>
+        </label>
+      </div>
+
+      <!-- Campo de Troco (apenas para Dinheiro) -->
+      <div class="form-group" id="secaoTroco" style="display: none;">
+        <label class="input-label">Valor Recebido (Troco)</label>
+        <div class="input-with-prefix">
+          <span class="prefix">R$</span>
+          <input 
+            type="number" 
+            id="valorRecebido" 
+            class="input-field" 
+            placeholder="0.00"
+            step="0.01"
+            min="0"
+          >
+        </div>
+        <div class="change-info" id="infoTroco"></div>
+      </div>
+    </div>
+
+    <!-- OBSERVAÇÕES -->
+    <div class="form-section">
+      <label class="label">Observações</label>
+      <textarea 
+        id="observacoes" 
+        class="textarea-field" 
+        placeholder="Deixe uma mensagem adicional para o cliente..."
+        rows="3"
+      ></textarea>
+    </div>
+
+    <!-- BOTÕES DE AÇÃO -->
+    <div class="form-section actions">
+      <button type="button" class="btn btn-secondary" id="btnLimpar">🗑️ Limpar</button>
+      <button type="button" class="btn btn-primary" id="btnEnviar">✓ Enviar Pedido</button>
+    </div>
+  </div>
+
+  <script src="whatsapp-pedido.js"></script>
+</body>
+</html>

@@ -1,0 +1,45 @@
+{
+  "manifest_version": 3,
+  "name": "Nova GB Pizza - Painel de Pedidos WhatsApp",
+  "version": "3.0.0",
+  "description": "Painel lateral no WhatsApp Web para lançamento rápido de pedidos de Delivery e Retirada com integração completa",
+  "permissions": [
+    "storage",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "https://web.whatsapp.com/*",
+    "http://localhost:*/*",
+    "https://localhost:*/*",
+    "https://*.supabase.co/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://web.whatsapp.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "css": [
+        "styles.css"
+      ],
+      "run_at": "document_end"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "whatsapp-pedido.html",
+        "whatsapp-pedido-v3.html",
+        "supabase-config.js"
+      ],
+      "matches": [
+        "https://web.whatsapp.com/*"
+      ]
+    }
+  ],
+  "action": {
+    "default_title": "Nova GB Pizza - Painel de Pedidos"
+  }
+}

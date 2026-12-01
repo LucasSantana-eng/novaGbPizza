@@ -28,6 +28,14 @@
         ['Nutella','Nutella, banana e mussarela'],['Romeu e Julieta','Goiabada, mussarela e creme de leite']
     ];
 
+    function pizzaFlavors(menu) {
+        const custom = Array.isArray(menu?.customFlavors) ? menu.customFlavors : [];
+        return {
+            PZ: [...PZ, ...custom.filter(item => item && item.sweet === false && typeof item.name === 'string').map(item => [item.name, item.description || ''])],
+            DOCE: [...DOCE, ...custom.filter(item => item && item.sweet === true && typeof item.name === 'string').map(item => [item.name, item.description || ''])]
+        };
+    }
+
     function promotionPrice(menu, key, regularPrice, day = new Date().getDay()) {
         const promo = Number(menu.promoPrices[key]);
         const isPromotionDay = menu.promotionDays.includes(day);
@@ -37,8 +45,9 @@
 
     function menuItems(menu, day = new Date().getDay()) {
         const out = [];
-        PZ.forEach(p => out.push({ c: 'Pizzas', n: 'Pizza ' + p[0], f: p[0], d: p[1], pz: 0 }));
-        DOCE.forEach(p => out.push({ c: 'Pizzas Doces', n: 'Pizza ' + p[0], f: p[0], d: p[1], pz: 1 }));
+        const flavors = pizzaFlavors(menu);
+        flavors.PZ.forEach(p => out.push({ c: 'Pizzas', n: 'Pizza ' + p[0], f: p[0], d: p[1], pz: 0 }));
+        flavors.DOCE.forEach(p => out.push({ c: 'Pizzas Doces', n: 'Pizza ' + p[0], f: p[0], d: p[1], pz: 1 }));
         Object.keys(menu.cats).forEach((category, categoryIndex) => menu.cats[category].forEach((item, itemIndex) => {
             const key = `item:${categoryIndex}:${itemIndex}`;
             out.push({ c: category, n: item[0], d: item[2], p: promotionPrice(menu, key, item[1], day), regularPrice: item[1], key });
@@ -56,7 +65,7 @@
         return out;
     }
 
-    const menu = { SIZES, PZ, DOCE, promotionPrice, menuItems };
+    const menu = { SIZES, PZ, DOCE, pizzaFlavors, promotionPrice, menuItems };
     root.GabryelleMenu = menu;
     if (typeof module !== 'undefined' && module.exports) module.exports = menu;
 })(globalThis);

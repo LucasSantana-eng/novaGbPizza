@@ -154,10 +154,8 @@ async function printCashierTicket(order) {
     printer.println(`PAGAMENTO: ${text(order.pay || order.payPref, 'A receber')}`);
     if (order.type === 'DELIVERY' && !order.paid && order.needsChange === true && Number.isFinite(Number(order.cashChangeFor))) {
         printer.bold(true);
-        printer.setTextSize(1, 2);
         printer.leftRight('RECEBER', money(order.cashChangeFor));
         printer.leftRight('TROCO', money(order.cashChangeFor - total));
-        printer.setTextSize(1, 1);
         printer.bold(false);
     }
     printer.cut();

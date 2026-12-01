@@ -49,7 +49,6 @@
     
     <style>
         .tk-c { text-align: center; } .tk-b { font-weight: 700; } .tk-sm { font-size: 10px; color: #000; -webkit-text-fill-color: #000; }
-        .tk-logo { display: block; width: 38mm; max-width: 100%; height: auto; margin: 0 auto 2mm; }
         .tk-brand { color: #000; -webkit-text-fill-color: #000; font-size: 16px; font-weight: 900; letter-spacing: .3px; }
         .tk-num { font-size: 34px; font-weight: 900; line-height: 1.1; }
         .tk-table-number, .tk-order-number { font-size: 22px; font-weight: 900; line-height: 1.1; }
@@ -60,7 +59,7 @@
         .tk-det { padding-left: 10px; font-size: 12px; font-weight: 600; }
         .tk-obs { margin: 2px 0 0 10px; border: 1.5px solid #000; padding: 1px 4px; font-weight: 900; font-size: 12px; }
         .tk-tot { font-size: 18px; font-weight: 900; }
-        .tk-change { font-size: 22px; font-weight: 900; line-height: 1.2; }
+        .tk-change { font-size: 16px; font-weight: 900; line-height: 1.2; }
         .tk-beverage { font-size: 16px; font-weight: 900; }
         /* Scrollbar customizada */
         ::-webkit-scrollbar {
@@ -339,6 +338,19 @@
                     <div id="caixa-side" class="space-y-4"></div>
                 </div>
 
+                <div class="bg-dark-card rounded-xl border border-dark-border p-4 space-y-3">
+                    <div>
+                        <h3 class="font-bold text-sm text-gray-200">Taxa de serviço para repasse</h3>
+                        <p class="text-xs text-gray-400 mt-1">Selecione o período para consultar as taxas de serviço pagas pelos clientes. O caixa continua incluindo esses valores normalmente.</p>
+                    </div>
+                    <div class="flex flex-wrap items-end gap-2">
+                        <label class="text-xs text-gray-400">De <input id="service-report-start" type="date" onchange="serviceReportPeriod=null;renderServiceFeeReport()" class="block bg-dark-bg border border-dark-border rounded-lg p-2 text-gray-200"></label>
+                        <label class="text-xs text-gray-400">Até <input id="service-report-end" type="date" onchange="serviceReportPeriod=null;renderServiceFeeReport()" class="block bg-dark-bg border border-dark-border rounded-lg p-2 text-gray-200"></label>
+                        <button type="button" onclick="consultarTaxaServico()" class="bg-dark-bg border border-dark-border rounded-lg px-3 py-2 text-xs text-gray-200 hover:border-gold-500">Consultar período</button>
+                    </div>
+                    <div id="service-report-result" class="hidden text-xs"></div>
+                </div>
+
                 <div class="bg-dark-card rounded-xl border border-dark-border overflow-hidden">
                     <div class="p-4 border-b border-dark-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div>
@@ -346,7 +358,8 @@
                             <p class="text-xs text-gray-400 mt-1">Selecione uma data para consultar os caixas encerrados.</p>
                         </div>
                         <div class="flex items-center gap-2">
-                            <select id="caixa-history-date" onchange="selectedCashHistoryId=null;renderCaixaHistory()" aria-label="Selecionar data do histórico de caixas" class="bg-dark-bg border border-dark-border rounded-lg p-2 text-xs text-gray-200 focus:outline-none focus:border-gold-500"></select>
+                            <select id="caixa-history-date" onchange="cashHistoryRequestedDate='';selectedCashHistoryId=null;renderCaixaHistory()" aria-label="Selecionar data do histórico de caixas" class="bg-dark-bg border border-dark-border rounded-lg p-2 text-xs text-gray-200 focus:outline-none focus:border-gold-500"></select>
+                            <button type="button" onclick="mostrarHistoricoCaixa()" class="bg-dark-bg border border-dark-border rounded-lg px-3 py-2 text-xs text-gray-200 hover:border-gold-500">Ver histórico</button>
                             <button id="clear-cash-history" onclick="limparHistoricoCaixa()" class="hidden bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 text-xs px-3 py-2 rounded-lg font-semibold">Limpar histórico</button>
                         </div>
                     </div>
@@ -793,7 +806,8 @@
                 <label class="block text-gray-300">Desconto (R$)
                     <input id="table-discount" type="number" min="0" step="0.01" inputmode="decimal" value="0" oninput="updateTablePaymentAdjustments()" class="mt-1 w-full rounded-lg border border-dark-border bg-dark-bg p-2 text-sm text-white">
                 </label>
-                <label class="flex items-center gap-2 text-gray-300"><input id="table-remove-service" type="checkbox" onchange="updateTablePaymentAdjustments()"> Remover taxa de serviço <span id="table-service-amount"></span></label>
+                <label class="flex items-center gap-2 text-gray-300"><input id="table-remove-service" type="checkbox" onchange="updateTablePaymentAdjustments()"> Cliente não pagará a taxa de serviço <span id="table-service-amount"></span></label>
+                <p class="text-gray-400">Marque quando o cliente não pagar os 10%; esse valor não será cobrado nem incluído no repasse.</p>
                 <button type="button" onclick="reprintAdjustedTableBill()" class="rounded-lg border border-dark-border px-3 py-2 text-gray-200 hover:border-gold-500">Imprimir pré-conta ajustada</button>
             </div>
             <div id="payment-lines" class="space-y-2"></div>
@@ -1012,6 +1026,7 @@ R$ 130,00
             renderUsersTable();
             renderCaixaLedger();
             renderCaixaHistory();
+            renderServiceFeeReport();
             renderMesasGrid();
             renderOrdersList();
             populateUserSelect();
@@ -1182,6 +1197,22 @@ R$ 130,00
                 }
             } catch (error) {
                 console.error('Não foi possível publicar o status do agente de impressão:', error);
+            }
+        }
+
+        async function notifyCommittedOrder() {
+            if (!supabaseClient) return;
+            if (!printAgentPresenceChannel) {
+                console.warn('Canal de aviso imediato de impressão indisponível.');
+                return;
+            }
+            try {
+                const status = await printAgentPresenceChannel.send({
+                    type: 'broadcast', event: 'table-order-committed', payload: {}
+                });
+                if (status !== 'ok') console.warn('Aviso imediato de impressão não confirmado:', status);
+            } catch (error) {
+                console.error('Não foi possível enviar o aviso imediato de impressão:', error);
             }
         }
 
@@ -2098,7 +2129,7 @@ R$ 130,00
         }
 
         // ===================== CARDÁPIO / PEDIDOS / CAIXA =====================
-        const { SIZES, PZ, DOCE } = window.GabryelleMenu;
+        const { SIZES } = window.GabryelleMenu;
         const PAYS = ['Dinheiro', 'PIX', 'Cartão de Crédito', 'Cartão de Débito'];
         
         const DEF = {
@@ -2221,6 +2252,7 @@ R$ 130,00
             console.error('Não foi possível carregar o token do agente de impressão:', error);
         }
         let cart = [], curCat = 'Pizzas', pm = null, selectedMesa = null, selectedCashHistoryId = null, expandedOrderId = null, pendingPaymentTarget = null;
+        let cashHistoryRequestedDate = '';
         let paymentSaving = false;
         let kdsTableUpdatePending = false;
         let cashMovementSaving = false;
@@ -3078,11 +3110,13 @@ R$ 130,00
             if (deliveryEditDraft) deliveryEditDraft.pizzaIndex = null;
         }
         function isMixedPizza() {
+            const { PZ, DOCE } = window.GabryelleMenu.pizzaFlavors(S.menu);
             return pm.fl.some(name => PZ.some(flavor => flavor[0] === name))
                 && pm.fl.some(name => DOCE.some(flavor => flavor[0] === name));
         }
         function pizzaIsSweet() {
             if (!pm.fl.length || isMixedPizza()) return Boolean(pm.d);
+            const { DOCE } = window.GabryelleMenu.pizzaFlavors(S.menu);
             return pm.fl.some(name => DOCE.some(flavor => flavor[0] === name));
         }
         function pizzaBasePrice(size) {
@@ -3112,13 +3146,19 @@ R$ 130,00
             return !query || normalize(flavor[0] + ' ' + flavor[1]).includes(query);
         }
         function renderPMFlavors() {
+            const { PZ, DOCE } = window.GabryelleMenu.pizzaFlavors(S.menu);
             const L = pm.d ? [...DOCE, ...PZ] : [...PZ, ...DOCE];
-            const flavors = L.filter(flavor => pizzaFlavorMatches(flavor, pm.flavorSearch || ''));
-            $('pm-flavor-list').innerHTML = flavors.map(p => {
+            const flavors = L.map((flavor, index) => ({ flavor, index })).filter(({ flavor }) => pizzaFlavorMatches(flavor, pm.flavorSearch || ''));
+            $('pm-flavor-list').innerHTML = flavors.map(({ flavor: p, index }) => {
                 const on = pm.fl.includes(p[0]);
                 const tipo = DOCE.includes(p) ? 'Doce' : 'Salgada';
-                return `<label class="flex items-start gap-2 p-2 rounded-lg border cursor-pointer ${on ? 'border-gold-500 bg-gold-500/10' : 'border-dark-border'}"><input type="checkbox" ${on ? 'checked' : ''} onchange="pmFl('${p[0]}')" class="mt-0.5"><span><b class="text-white">${p[0]}</b> <span class="text-gray-400">(${tipo})</span><br><span class="text-gray-400">${p[1]}</span></span></label>`;
+                return `<label class="flex items-start gap-2 p-2 rounded-lg border cursor-pointer ${on ? 'border-gold-500 bg-gold-500/10' : 'border-dark-border'}"><input type="checkbox" ${on ? 'checked' : ''} onchange="pmFlByIndex(${index})" class="mt-0.5"><span><b class="text-white">${esc(p[0])}</b> <span class="text-gray-400">(${tipo})</span><br><span class="text-gray-400">${esc(p[1])}</span></span></label>`;
             }).join('') || '<p class="p-3 text-center text-xs text-gray-400">Nenhum sabor encontrado.</p>';
+        }
+        function pmFlByIndex(index) {
+            const { PZ, DOCE } = window.GabryelleMenu.pizzaFlavors(S.menu);
+            const flavor = (pm.d ? [...DOCE, ...PZ] : [...PZ, ...DOCE])[index];
+            if (flavor) pmFl(flavor[0]);
         }
         function renderPM() {
             const M = S.menu, sc = $('pm-body').scrollTop;
@@ -3285,6 +3325,7 @@ R$ 130,00
             if (type === 'DELIVERY' && cliLoaded && !$('o-conf').checked) return toast('Confirme o endereço com o cliente');
             if (!finalize(o, payment)) return;
             if (!await save()) return toast('Não foi possível confirmar o pedido. Confira antes de tentar novamente.');
+            if (o.printRequested) void notifyCommittedOrder();
             cart = []; ['o-cli', 'o-counter-cli', 'o-tel', 'o-end', 'o-bairro', 'o-busca', 'o-change-for'].forEach(id => $(id).value = ''); $('o-taxa').value = '7'; $('o-pay').value = 'Pagar depois'; $('o-change-needed').checked = false; cliLoaded = false; $('o-conf').checked = false; $('o-conf-box').classList.add('hidden'); $('o-busca-res').classList.add('hidden'); renderCart();
             toast(`Pedido #${o.id} enviado para a cozinha`);
             if (type === 'MESA') {
@@ -3512,6 +3553,7 @@ R$ 130,00
             }
             if (orders.some(order => order.type === 'DELIVERY') && !confirm('O entregador já retornou e o pagamento informado foi recebido?')) return;
             const payments = result.payments;
+            const serviceAllocations = pendingPaymentTarget.mesaNumber === null ? null : allocateServiceFeeCents(orders, adjustments);
             const orderBalances = orders.map((order, index) => Math.round(Number(order.total || 0) * 100)
                 - (adjustments?.removeService ? Math.round(Number(order.svc || 0) * 100) : 0)
                 - (adjustments?.discounts[index] || 0));
@@ -3555,7 +3597,7 @@ R$ 130,00
                     order.readyAt = order.readyAt || timestamp;
                 }
                 if (!orderPayments.length && order.total === 0) orderPayments.push({ method: '', amount: 0 });
-                orderPayments.forEach(payment => {
+                orderPayments.forEach((payment, paymentIndex) => {
                     const movement = {
                         t: timestamp,
                         type: 'Venda',
@@ -3566,6 +3608,9 @@ R$ 130,00
                         orderType: order.type,
                         by: order.by || ''
                     };
+                    if (order.type === 'MESA' && paymentIndex === 0) {
+                        movement.serviceFeePaidCents = serviceAllocations ? serviceAllocations[orderIndex] : null;
+                    }
                     if (payment.method === 'Dinheiro' && !changeRecorded) {
                         movement.cashReceived = result.cashReceivedCents / 100;
                         movement.change = result.changeCents / 100;
@@ -3969,6 +4014,7 @@ R$ 130,00
             renderMesasGrid();
             renderCaixaLedger();
             renderCaixaHistory();
+            renderServiceFeeReport();
             renderEntregadores();
             if (persist) save();
         }
@@ -4250,6 +4296,107 @@ R$ 130,00
         }
 
         // ---------- Caixa ----------
+        function allocateServiceFeeCents(orders, adjustments) {
+            const amounts = orders.map((order, index) => {
+                const total = Number(order.total), service = Number(order.svc);
+                const discount = adjustments?.discounts[index] || 0;
+                if (!Number.isFinite(total) || !Number.isFinite(service) || total < 0 || service < 0
+                    || !Number.isSafeInteger(discount) || discount < 0) return null;
+                const totalCents = Math.round(total * 100), serviceCents = Math.round(service * 100);
+                if (!Number.isSafeInteger(totalCents) || !Number.isSafeInteger(serviceCents) || serviceCents > totalCents) return null;
+                const gross = totalCents - (adjustments?.removeService ? serviceCents : 0);
+                if (discount > gross) return null;
+                return { gross, discount, service: adjustments?.removeService ? 0 : serviceCents };
+            });
+            if (amounts.some(amount => amount === null)) return null;
+            const gross = amounts.reduce((sum, amount) => sum + amount.gross, 0);
+            const net = gross - amounts.reduce((sum, amount) => sum + amount.discount, 0);
+            const totalService = amounts.reduce((sum, amount) => sum + amount.service, 0);
+            if (!Number.isSafeInteger(gross) || !Number.isSafeInteger(net) || !Number.isSafeInteger(totalService * net)) return null;
+            let cumulative = 0, previous = 0;
+            return amounts.map(amount => {
+                cumulative += amount.service;
+                const allocated = gross === 0 ? 0 : Math.round(cumulative * net / gross);
+                const value = allocated - previous;
+                previous = allocated;
+                return value;
+            });
+        }
+        function paidServiceFeeCents(order) {
+            if (!order || order.type !== 'MESA' || order.svc === undefined || order.total === undefined) return null;
+            const service = Number(order.svc), total = Number(order.total), discount = Number(order.discount ?? 0);
+            if (![service, total, discount].every(Number.isFinite) || service < 0 || total < 0 || discount < 0) return null;
+            const serviceCents = Math.round(service * 100);
+            const totalCents = Math.round(total * 100);
+            const grossCents = totalCents + Math.round(discount * 100);
+            if (!Number.isSafeInteger(serviceCents) || !Number.isSafeInteger(totalCents)
+                || !Number.isSafeInteger(grossCents) || !Number.isSafeInteger(serviceCents * totalCents)
+                || serviceCents > grossCents) return null;
+            return grossCents === 0 ? 0 : Math.round(serviceCents * totalCents / grossCents);
+        }
+        function serviceFeeReport(sessions, orders, startDate = '', endDate = '') {
+            let cents = 0, incomplete = 0;
+            const ordersById = new Map(orders.map(order => [String(order.id), order]));
+            sessions.forEach(session => {
+                const groups = new Map();
+                (session.movs || []).filter(movement => movement.type === 'Venda').forEach((movement, index) => {
+                    if (startDate || endDate) {
+                        const timestamp = new Date(movement.t);
+                        if (!movement.t || !Number.isFinite(timestamp.getTime())) {
+                            incomplete++;
+                            return;
+                        }
+                        const date = caixaDateKey(timestamp);
+                        if ((startDate && date < startDate) || (endDate && date > endDate)) return;
+                    }
+                    const id = movement.orderId ?? (movement.desc || '').match(/Pedido Nº (\d+)/)?.[1];
+                    const key = id == null ? `missing:${index}` : String(id);
+                    if (!groups.has(key)) groups.set(key, []);
+                    groups.get(key).push(movement);
+                });
+                groups.forEach((movements, id) => {
+                    const movement = movements[0];
+                    const order = movements.find(item => item.orderSnapshot)?.orderSnapshot || ordersById.get(id);
+                    const type = movement.orderType || order?.type;
+                    if (type && type !== 'MESA') return;
+                    if (!type) { incomplete++; return; }
+                    const saved = movements.find(item => item.serviceFeePaidCents !== undefined)?.serviceFeePaidCents;
+                    const hasLegacyDiscount = saved === undefined && Number(order?.svc) > 0 && Number(order?.discount) > 0;
+                    const value = hasLegacyDiscount ? null : saved === undefined ? paidServiceFeeCents(order) : saved;
+                    if (!Number.isSafeInteger(value) || value < 0) { incomplete++; return; }
+                    cents += value;
+                });
+            });
+            return { cents, incomplete };
+        }
+        function serviceFeeMarkup(report) {
+            const label = report.incomplete || report.historyDeleted ? 'Total pago identificado' : 'Total de taxas pagas';
+            return `<div class="flex justify-between gap-3 font-bold text-gold-400"><span>${label}</span><span>${money(report.cents / 100)}</span></div>
+                <p class="mt-1 text-gray-400">Apenas taxas pagas, após desconto proporcional. O valor já está incluído no caixa e não representa repasse realizado.</p>
+                ${report.incomplete ? `<p class="mt-2 text-amber-400">Apuração incompleta: ${report.incomplete} lançamento(s) sem dados suficientes. Confira os registros anteriores antes do repasse.</p>` : ''}
+                ${report.historyDeleted ? '<p class="mt-2 text-amber-400">Parte do histórico de caixas foi excluída; não é possível garantir que o período esteja completo.</p>' : ''}`;
+        }
+        let serviceReportPeriod = null;
+        function renderServiceFeeReport() {
+            const result = $('service-report-result');
+            if (!serviceReportPeriod) {
+                result.classList.add('hidden');
+                result.innerHTML = '';
+                return;
+            }
+            const sessions = [...(S.caixaHistory || []), ...(caixaAberto() ? [S.caixa] : [])];
+            const report = serviceFeeReport(sessions, S.orders || [], serviceReportPeriod.start, serviceReportPeriod.end);
+            report.historyDeleted = Boolean((S.deletedCashHistoryIds || []).length);
+            result.innerHTML = serviceFeeMarkup(report);
+            result.classList.remove('hidden');
+        }
+        async function consultarTaxaServico() {
+            const start = $('service-report-start').value, end = $('service-report-end').value;
+            if (!start || !end || start > end) return toast('Informe um período válido, com data inicial e final.');
+            if (supabaseClient && !await syncSharedState()) return toast('Não foi possível atualizar o caixa. Confira a conexão e tente novamente.');
+            serviceReportPeriod = { start, end };
+            renderServiceFeeReport();
+        }
         function caixaResumo(c) {
             const movs = c.movs || [], sales = movs.filter(m => m.type === 'Venda' || m.type === 'Ajuste delivery');
             const sumType = type => movs.filter(m => m.type === type).reduce((sum, m) => sum + Number(m.v || 0), 0);
@@ -4423,7 +4570,7 @@ R$ 130,00
             const corrected = (c.paymentCorrections || []).length ? correctedCashSummary(c) : null;
             const row = (label, value, cls = 'text-gray-300') => `<div class="flex justify-between gap-3 ${cls}"><span>${label}</span><span class="font-medium text-right">${value}</span></div>`;
             const methodRows = obj => PAYS.map(pay => row(esc(pay), money(obj.byPayment[pay] || 0))).join('');
-            const category = (title, data, includeFee) => `<div class="space-y-1.5 border-t border-dark-border pt-3"><h4 class="text-[11px] font-bold uppercase tracking-wider text-gray-400">${title}</h4>${methodRows(data)}${row('Valor dos produtos', money(data.products))}${includeFee ? row('Taxa de entrega', money(data.deliveryFee)) : ''}${data.serviceFee ? row('Serviço', money(data.serviceFee)) : ''}${data.discount ? row('Descontos', '- ' + money(data.discount)) : ''}${row('Total', money(data.total), 'font-bold text-white')}</div>`;
+            const category = (title, data, includeFee) => `<div class="space-y-1.5 border-t border-dark-border pt-3"><h4 class="text-[11px] font-bold uppercase tracking-wider text-gray-400">${title}</h4>${methodRows(data)}${row('Valor dos produtos', money(data.products))}${includeFee ? row('Taxa de entrega', money(data.deliveryFee)) : ''}${data.serviceFee ? row('Serviço antes do desconto', money(data.serviceFee)) : ''}${data.discount ? row('Descontos', '- ' + money(data.discount)) : ''}${row('Total recebido (inclui serviço)', money(data.total), 'font-bold text-white')}</div>`;
             const attendants = Object.entries(summary.attendants).sort((a, b) => b[1] - a[1]).map(([name, value]) => row(esc(name), money(value))).join('') || '<p class="text-xs text-gray-500">Sem vendas por atendente.</p>';
             const drivers = (summary.deliveryDrivers || []).map(driver => row(`${esc(driver.name)} (${driver.count} entrega(s))`, money(driver.fee))).join('') || '<p class="text-xs text-gray-500">Nenhuma entrega expedida nesta sessão.</p>';
             const correctedDrivers = (c.deliveryFeeCorrections || []).length ? correctedDeliveryDrivers(c) : null;
@@ -4436,7 +4583,7 @@ R$ 130,00
                 <div class="space-y-1.5 border-t border-dark-border pt-3"><h4 class="text-[11px] font-bold uppercase tracking-wider text-gray-400">Resumo do caixa</h4>
                     ${row('Saldo inicial', money(c.initial))}${row('Suprimentos', money(summary.supplies))}${row('Sangrias', '- ' + money(summary.withdrawals))}${row('Vendas em dinheiro', money(summary.byPayment.Dinheiro || 0))}${row('Valor em caixa', money(summary.drawerCash), 'font-bold text-white')}${row('Retirado no fechamento', money(withdrawal))}${row('Ficou no caixa', money(remaining), 'font-bold text-gold-400')}
                 </div>
-                <div class="space-y-1.5 border-t border-dark-border pt-3"><h4 class="text-[11px] font-bold uppercase tracking-wider text-gray-400">Resumo das vendas</h4>${methodRows(summary)}${row('Total', money(summary.sales), 'font-bold text-white')}</div>
+                <div class="space-y-1.5 border-t border-dark-border pt-3"><h4 class="text-[11px] font-bold uppercase tracking-wider text-gray-400">Resumo das vendas</h4>${methodRows(summary)}${row('Total recebido (inclui serviço)', money(summary.sales), 'font-bold text-white')}</div>
                 ${corrected ? `<div class="space-y-1.5 border-t border-dark-border pt-3"><h4 class="font-bold text-amber-400">Valores esperados corrigidos (conferência original preservada)</h4>${methodRows(corrected)}${row('Dinheiro esperado corrigido', money(corrected.drawerCash))}<p class="text-gray-400">Retirada, saldo físico e caixas posteriores não foram alterados.</p>${(c.paymentCorrections || []).map(x => `<p class="text-gray-400">${esc(caixaDateTime(x.at))} • ${esc(x.by)} • ${esc(x.desc)} • ${money(x.amount)}: ${esc(x.from)} → ${esc(x.to)} • ${esc(x.reason)}</p>`).join('')}</div>` : ''}
                 ${isAdmin() ? `<div class="space-y-2 border-t border-dark-border pt-3"><h4 class="font-bold text-gray-400">Corrigir pagamentos</h4>${(c.movs || []).map((m, i) => m.type === 'Venda' && PAYS.includes(cashPaymentMethod(c, i)) ? `<div><div class="flex justify-between gap-2"><span>${esc(m.desc)} • ${esc(cashPaymentMethod(c, i))} • ${money(m.v)}</span><button class="text-gold-400" onclick="correctPaymentMethod('${esc(String(c.id))}',${i},true)">Corrigir</button></div>${(m.paymentCorrections || []).map(x => `<p class="text-gray-400">${esc(caixaDateTime(x.at))} • ${esc(x.by)}: ${esc(x.from)} → ${esc(x.to)} • ${esc(x.reason)} (antes do fechamento)</p>`).join('')}</div>` : '').join('') || '<p class="text-gray-500">Nenhuma venda disponível.</p>'}</div>` : ''}
                 ${category('Vendas delivery', summary.delivery, true)}
@@ -4472,7 +4619,7 @@ R$ 130,00
             const row = (a, b, cl = 'text-white') => `<div class="flex justify-between text-gray-400"><span>${a}</span><span class="font-medium ${cl}">${b}</span></div>`;
             const summary = caixaResumo(c);
             const drivers = summary.deliveryDrivers.map(driver => row(`${esc(driver.name)} (${driver.count} entrega(s))`, money(driver.fee))).join('') || '<p class="text-gray-500">Nenhuma entrega expedida nesta sessão.</p>';
-            $('caixa-side').innerHTML = `<div class="bg-dark-card rounded-xl border border-dark-border p-4 space-y-4"><div class="flex justify-between items-center border-b border-dark-border pb-2"><h3 class="font-bold text-sm text-gold-500 tracking-wide">RESUMO DO CAIXA</h3><button onclick="printCaixa()" class="text-xs text-gray-400 hover:text-white">Imprimir</button></div><div class="space-y-1.5 text-xs">${row('Saldo Inicial:', money(c.initial))}${row('Suprimentos (+):', money(sup), 'text-emerald-400')}${row('Sangrias (-):', '- ' + money(sang), 'text-red-400')}${row('Vendas em Dinheiro:', money(din))}<div class="pt-2 border-t border-dark-border flex justify-between font-bold text-sm text-gold-400"><span>VALOR EM CAIXA:</span><span>${money(summary.drawerCash)}</span></div></div><div class="pt-3 border-t border-dark-border space-y-1 text-xs"><h4 class="text-[11px] font-bold text-gray-400 uppercase tracking-wider">RESUMO DAS VENDAS</h4>${PAYS.map(p => row(p + ':', money(by(p)), 'text-gray-300')).join('')}<div class="flex justify-between font-bold text-white pt-1 border-t border-dark-border"><span>TOTAL VENDAS:</span><span class="text-gold-500">${money(tot)}</span></div></div><div class="pt-3 border-t border-dark-border space-y-1 text-xs"><h4 class="text-[11px] font-bold text-gray-400 uppercase tracking-wider">TAXAS POR ENTREGADOR • EXPEDIÇÕES DA SESSÃO</h4>${drivers}</div></div>`;
+            $('caixa-side').innerHTML = `<div class="bg-dark-card rounded-xl border border-dark-border p-4 space-y-4"><div class="flex justify-between items-center border-b border-dark-border pb-2"><h3 class="font-bold text-sm text-gold-500 tracking-wide">RESUMO DO CAIXA</h3><button onclick="printCaixa()" class="text-xs text-gray-400 hover:text-white">Imprimir</button></div><div class="space-y-1.5 text-xs">${row('Saldo Inicial:', money(c.initial))}${row('Suprimentos (+):', money(sup), 'text-emerald-400')}${row('Sangrias (-):', '- ' + money(sang), 'text-red-400')}${row('Recebido em dinheiro:', money(din))}<div class="pt-2 border-t border-dark-border flex justify-between font-bold text-sm text-gold-400"><span>DINHEIRO NA GAVETA:</span><span>${money(summary.drawerCash)}</span></div><p class="text-gray-400">Inclui a taxa de serviço paga em dinheiro.</p></div><div class="pt-3 border-t border-dark-border space-y-1 text-xs"><h4 class="text-[11px] font-bold text-gray-400 uppercase tracking-wider">RECEBIMENTOS • INCLUEM SERVIÇO</h4>${PAYS.map(p => row(p + ':', money(by(p)), 'text-gray-300')).join('')}<div class="flex justify-between font-bold text-white pt-1 border-t border-dark-border"><span>TOTAL RECEBIDO:</span><span class="text-gold-500">${money(tot)}</span></div></div><div class="pt-3 border-t border-dark-border space-y-1 text-xs"><h4 class="text-[11px] font-bold text-gray-400 uppercase tracking-wider">TAXAS POR ENTREGADOR • EXPEDIÇÕES DA SESSÃO</h4>${drivers}</div></div>`;
             lucide.createIcons();
         }
         function renderCaixaHistory() {
@@ -4480,9 +4627,17 @@ R$ 130,00
             if (!select) return;
             $('clear-cash-history').classList.toggle('hidden', !isAdmin());
             const dates = [...new Set(S.caixaHistory.map(c => caixaClosedAt(c)).filter(Boolean).map(caixaDateKey))].sort().reverse();
-            const selectedDate = dates.includes(select.value) ? select.value : dates[0] || '';
-            select.innerHTML = dates.map(date => `<option value="${date}">${caixaDateLabel(date)}</option>`).join('');
+            const selectedDate = dates.includes(select.value) ? select.value : '';
+            select.innerHTML = '<option value="">Selecione uma data</option>' + dates.map(date => `<option value="${date}">${caixaDateLabel(date)}</option>`).join('');
             select.value = selectedDate;
+            const list = $('caixa-history-list');
+            const detail = $('caixa-history-detail');
+            if (!selectedDate || cashHistoryRequestedDate !== selectedDate) {
+                list.innerHTML = '';
+                detail.innerHTML = '';
+                detail.classList.add('hidden');
+                return;
+            }
             const sessions = S.caixaHistory
                 .filter(c => caixaClosedAt(c) && caixaDateKey(caixaClosedAt(c)) === selectedDate)
                 .sort((a, b) => new Date(caixaClosedAt(b)) - new Date(caixaClosedAt(a)));
@@ -4493,16 +4648,22 @@ R$ 130,00
                     <button onclick="verCaixaHistorico('${esc(String(c.id))}')" class="bg-dark-bg border border-dark-border rounded-lg px-3 py-2 text-xs text-gray-200 hover:border-gold-500">Ver conferência</button>
                 </div>`;
             }).join('') || '<p class="p-6 text-center text-xs text-gray-500">Nenhum caixa encerrado nesta data.</p>';
-            const selected = sessions.find(c => String(c.id) === String(selectedCashHistoryId)) || sessions[0];
+            const selected = sessions.find(c => String(c.id) === String(selectedCashHistoryId));
             selectedCashHistoryId = selected ? String(selected.id) : null;
-            const detail = $('caixa-history-detail');
             detail.classList.toggle('hidden', !selected);
             detail.innerHTML = selected ? caixaRelatorioHtml(selected) : '';
+        }
+        function mostrarHistoricoCaixa() {
+            const date = $('caixa-history-date').value;
+            if (!date) return toast('Selecione uma data para consultar o histórico.');
+            cashHistoryRequestedDate = date;
+            selectedCashHistoryId = null;
+            renderCaixaHistory();
         }
         async function limparHistoricoCaixa() {
             if (!isAdmin()) return toast('Somente o administrador pode limpar o histórico do caixa.');
             if (!S.caixaHistory.length) return toast('Não há registros no histórico para limpar.');
-            if (!confirm(`Isso apagará permanentemente ${S.caixaHistory.length} sessão(ões) encerrada(s) do histórico. O caixa atualmente aberto não será alterado. Deseja continuar?`)) return;
+            if (!confirm(`Isso apagará permanentemente ${S.caixaHistory.length} sessão(ões) encerrada(s) do histórico, inclusive os dados para apuração da taxa de serviço. O caixa atualmente aberto não será alterado. Deseja continuar?`)) return;
             const deletedSessionIds = S.caixaHistory.map(session => String(session.id));
             if (S.caixa?.status === 'FECHADO' && S.caixa.id !== undefined) {
                 deletedSessionIds.push(String(S.caixa.id));
@@ -4513,6 +4674,7 @@ R$ 130,00
             ])];
             S.caixaHistory = [];
             selectedCashHistoryId = null;
+            cashHistoryRequestedDate = '';
             renderAll(false);
             const saved = await save();
             toast(saved
@@ -4549,43 +4711,21 @@ R$ 130,00
                 cashMovementSaving = false;
             }
         }
-        let thermalLogoDataUrlPromise;
-        async function thermalBrandMarkup(includeLogo = true) {
-            if (includeLogo && !thermalLogoDataUrlPromise) {
-                const logoUrl = new URL('assets/logo-gabryelle.png', document.baseURI);
-                thermalLogoDataUrlPromise = fetch(logoUrl)
-                    .then(response => {
-                        if (!response.ok) throw new Error(`HTTP ${response.status} ao carregar ${logoUrl.href}`);
-                        return response.blob();
-                    })
-                    .then(blob => new Promise((resolve, reject) => {
-                        const reader = new FileReader();
-                        reader.onload = () => typeof reader.result === 'string'
-                            ? resolve(reader.result)
-                            : reject(new Error('O navegador não conseguiu preparar a logo para impressão.'));
-                        reader.onerror = () => reject(new Error('Falha ao ler o arquivo da logo.'));
-                        reader.readAsDataURL(blob);
-                    }))
-                    .catch(error => {
-                        thermalLogoDataUrlPromise = null;
-                        throw error;
-                    });
-            }
-            const logo = includeLogo ? `<img class="tk-logo" src="${await thermalLogoDataUrlPromise}" alt="Logo Restaurante e Pizzaria Gabryelle">` : '';
-            return `${logo}<div class="tk-c tk-brand" style="color:#000!important;-webkit-text-fill-color:#000!important">${esc(qzSettings.headerName || '')}</div>${qzSettings.headerSubtitle ? `<div class="tk-c tk-sm" style="color:#000!important;-webkit-text-fill-color:#000!important">${esc(qzSettings.headerSubtitle)}</div>` : ''}${qzSettings.headerContact ? `<div class="tk-c tk-sm" style="color:#000!important;-webkit-text-fill-color:#000!important">${esc(qzSettings.headerContact)}</div>` : ''}`;
+        async function thermalBrandMarkup() {
+            return `<div class="tk-c tk-brand" style="color:#000!important;-webkit-text-fill-color:#000!important">${esc(qzSettings.headerName || '')}</div>${qzSettings.headerSubtitle ? `<div class="tk-c tk-sm" style="color:#000!important;-webkit-text-fill-color:#000!important">${esc(qzSettings.headerSubtitle)}</div>` : ''}${qzSettings.headerContact ? `<div class="tk-c tk-sm" style="color:#000!important;-webkit-text-fill-color:#000!important">${esc(qzSettings.headerContact)}</div>` : ''}`;
         }
         async function printCaixa(c = S.caixa) {
             try {
                 const summary = c.summary || caixaResumo(c);
                 const r = (a, b, cls = '') => `<div class="tk-row ${cls}"><span>${a}</span><span>${b}</span></div>`;
-                const category = (title, data, includeFee) => `<div class="tk-hr"></div><div class="tk-b">${title}</div>${PAYS.map(pay => r(esc(pay), money(data.byPayment[pay] || 0))).join('')}${r('Valor dos produtos', money(data.products))}${includeFee ? r('Taxa de entrega', money(data.deliveryFee)) : ''}${data.serviceFee ? r('Serviço', money(data.serviceFee)) : ''}${r('Total', money(data.total), 'tk-b')}`;
+                const category = (title, data, includeFee) => `<div class="tk-hr"></div><div class="tk-b">${title}</div>${PAYS.map(pay => r(esc(pay), money(data.byPayment[pay] || 0))).join('')}${r('Valor dos produtos', money(data.products))}${includeFee ? r('Taxa de entrega', money(data.deliveryFee)) : ''}${data.serviceFee ? r('Serviço antes do desconto', money(data.serviceFee)) : ''}${r('Total recebido', money(data.total), 'tk-b')}`;
                 const attendants = Object.entries(summary.attendants).sort((a, b) => b[1] - a[1]).map(([name, value]) => r(esc(name), money(value))).join('');
                 const drivers = (summary.deliveryDrivers || []).map(driver => r(`${esc(driver.name)} (${driver.count})`, money(driver.fee))).join('');
                 const corrected = (c.paymentCorrections || []).length ? correctedCashSummary(c) : null;
                 const correctedDrivers = (c.deliveryFeeCorrections || []).length ? correctedDeliveryDrivers(c) : null;
                 const correctionsMarkup = corrected ? `<div class="tk-hr"></div><div class="tk-b">VALORES ESPERADOS CORRIGIDOS</div><div class="tk-sm">Conferência original preservada; saldo físico inalterado.</div>${PAYS.map(pay => r(esc(pay), money(corrected.byPayment[pay] || 0))).join('')}${r('Dinheiro esperado corrigido', money(corrected.drawerCash))}${c.paymentCorrections.map(x => `<div class="tk-sm">${esc(caixaDateTime(x.at))} ${esc(x.by)} • ${esc(x.desc)} • ${money(x.amount)}: ${esc(x.from)} → ${esc(x.to)} • ${esc(x.reason)}</div>`).join('')}` : '';
                 const driverCorrectionsMarkup = correctedDrivers ? `<div class="tk-hr"></div><div class="tk-b">TAXAS POR ENTREGADOR CORRIGIDAS</div><div class="tk-sm">Conferência original preservada.</div>${correctedDrivers.map(driver => r(`${esc(driver.name)} (${driver.count})`, money(driver.fee))).join('')}${c.deliveryFeeCorrections.map(entry => `<div class="tk-sm">${esc(caixaDateTime(entry.at))} ${esc(entry.by)} • Pedido #${esc(entry.orderId)} • ${esc(entry.driverName)}: ${money(entry.from)} → ${money(entry.to)}</div>`).join('')}` : '';
-                const markup = `${await thermalBrandMarkup()}<div class="tk-hr2"></div><div class="tk-c tk-b">RESUMO DO CAIXA</div><div class="tk-c tk-sm">Sessão #${esc(c.id)}</div><div class="tk-c tk-sm">Aberto em ${caixaDateTime(c.at)}</div>${c.closedAt ? `<div class="tk-c tk-sm">Fechado em ${caixaDateTime(c.closedAt)}</div>` : ''}<div class="tk-hr"></div>${r('Saldo inicial', money(c.initial))}${r('Suprimentos', money(summary.supplies))}${r('Sangrias', '- ' + money(summary.withdrawals))}${r('Vendas em dinheiro', money(summary.byPayment.Dinheiro || 0))}${r('Valor em caixa', money(summary.drawerCash), 'tk-b')}${r('Retirado no fechamento', money(c.withdrawal || 0))}${r('Ficou no caixa', money(c.remainingCash ?? summary.drawerCash), 'tk-b')}<div class="tk-hr"></div><div class="tk-b">RESUMO DAS VENDAS</div>${PAYS.map(pay => r(esc(pay), money(summary.byPayment[pay] || 0))).join('')}${r('TOTAL', money(summary.sales), 'tk-tot')}${category('VENDAS DELIVERY', summary.delivery, true)}${category('VENDAS MESAS', summary.tables, false)}${category('VENDAS BALCAO', summary.counter, false)}${attendants ? `<div class="tk-hr"></div><div class="tk-b">VENDAS POR ATENDENTE</div>${attendants}` : ''}${drivers ? `<div class="tk-hr"></div><div class="tk-b">TAXAS POR ENTREGADOR - EXPEDICOES</div>${drivers}` : ''}${correctionsMarkup}${driverCorrectionsMarkup}${tkEnd}`;
+                const markup = `${await thermalBrandMarkup()}<div class="tk-hr2"></div><div class="tk-c tk-b">RESUMO DO CAIXA</div><div class="tk-c tk-sm">Sessão #${esc(c.id)}</div><div class="tk-c tk-sm">Aberto em ${caixaDateTime(c.at)}</div>${c.closedAt ? `<div class="tk-c tk-sm">Fechado em ${caixaDateTime(c.closedAt)}</div>` : ''}<div class="tk-hr"></div>${r('Saldo inicial', money(c.initial))}${r('Suprimentos', money(summary.supplies))}${r('Sangrias', '- ' + money(summary.withdrawals))}${r('Recebido em dinheiro', money(summary.byPayment.Dinheiro || 0))}${r('Dinheiro na gaveta', money(summary.drawerCash), 'tk-b')}${r('Retirado no fechamento', money(c.withdrawal || 0))}${r('Ficou no caixa', money(c.remainingCash ?? summary.drawerCash), 'tk-b')}<div class="tk-hr"></div><div class="tk-b">RECEBIMENTOS - INCLUEM SERVIÇO</div>${PAYS.map(pay => r(esc(pay), money(summary.byPayment[pay] || 0))).join('')}${r('TOTAL RECEBIDO', money(summary.sales), 'tk-tot')}${category('VENDAS DELIVERY', summary.delivery, true)}${category('VENDAS MESAS', summary.tables, false)}${category('VENDAS BALCAO', summary.counter, false)}${attendants ? `<div class="tk-hr"></div><div class="tk-b">VENDAS POR ATENDENTE</div>${attendants}` : ''}${drivers ? `<div class="tk-hr"></div><div class="tk-b">TAXAS POR ENTREGADOR - EXPEDICOES</div>${drivers}` : ''}${correctionsMarkup}${driverCorrectionsMarkup}${tkEnd}`;
                 const printer = qzSettings.sectors.find(sector => sector.id === 'general')?.printerId || qzSettings.cashierPrinter;
                 if (!printer) throw new Error('Configure a impressora do setor Geral nas configurações de impressão.');
                 await ensureQzConnected();
@@ -4679,6 +4819,7 @@ R$ 130,00
 
             const previousState = JSON.stringify(S);
             const previousHistorySelection = selectedCashHistoryId;
+            const previousHistoryDate = cashHistoryRequestedDate;
             const closedAt = new Date().toISOString();
             const closed = JSON.parse(JSON.stringify(S.caixa));
             closed.closedAt = closedAt;
@@ -4688,10 +4829,22 @@ R$ 130,00
             closed.remainingCash = +(summary.drawerCash - withdrawal).toFixed(2);
             closed.nextInitial = +nextInitial.toFixed(2);
             closed.summary = summary;
+            const capturedServiceOrders = new Set((closed.movs || [])
+                .filter(movement => movement.type === 'Venda' && movement.serviceFeePaidCents !== undefined)
+                .map(movement => String(movement.orderId)));
+            (closed.movs || []).forEach(movement => {
+                if (movement.type !== 'Venda' || capturedServiceOrders.has(String(movement.orderId))) return;
+                const order = S.orders.find(item => String(item.id) === String(movement.orderId));
+                const serviceCents = Number(order?.svc) > 0 && Number(order?.discount) > 0 ? null : paidServiceFeeCents(order);
+                if (serviceCents !== null) {
+                    movement.serviceFeePaidCents = serviceCents;
+                    capturedServiceOrders.add(String(movement.orderId));
+                }
+            });
             S.caixaHistory.push(closed);
             S.orders = S.orders.filter(order => isOrderOpen(order) || (order.type === 'DELIVERY' && order.paid && order.status === 'PENDENTE'));
-            selectedCashHistoryId = String(closed.id);
-            $('caixa-history-date').value = caixaDateKey(closedAt);
+            selectedCashHistoryId = null;
+            cashHistoryRequestedDate = '';
             S.caixa = {
                 ...newCaixa(),
                 status: 'FECHADO',
@@ -4705,6 +4858,7 @@ R$ 130,00
                 console.error('Não foi possível sincronizar o fechamento do caixa:', error);
                 S = JSON.parse(previousState);
                 selectedCashHistoryId = previousHistorySelection;
+                cashHistoryRequestedDate = previousHistoryDate;
                 try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (storageError) {
                     console.error('Não foi possível restaurar o estado local do caixa:', storageError);
                 }
@@ -4718,16 +4872,13 @@ R$ 130,00
             renderAll(false);
             syncRealtimeOnlineOrders();
             toast(`Caixa ${closed.id} fechado. Abra outro quando quiser iniciar uma nova sessão.`);
-            await printCaixa(closed);
         }
 
         // ---------- Impressão térmica (Elgin i9 - 80mm) ----------
         const tkEnd = '<div class="tk-hr"></div><div style="height:10mm"></div>';
         async function thermalMarkup(type, o) {
             const d = new Date(o.at), dt = d.toLocaleDateString('pt-BR') + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-            const includeLogo = type === 'caixa' && (o.type === 'DELIVERY' ||
-                (o.type === 'MESA' && (o.accountPreview || o.paid)));
-            const brand = await thermalBrandMarkup(includeLogo);
+            const brand = await thermalBrandMarkup();
             const location = o.type === 'MESA' ? `MESA: ${o.mesa}` : where(o).toUpperCase();
             const tableLocation = o.type === 'MESA' ? `<div class="tk-c tk-table-number">${esc(location)}</div>` : '';
             const deliveryOrderNumber = o.type === 'DELIVERY' ? `<div class="tk-c tk-order-number">PEDIDO: #${esc(o.id)}</div>` : '';
@@ -5046,12 +5197,30 @@ R$ 130,00
                 payPref: /pix/i.test(payment) ? 'PIX' : /dinheiro/i.test(payment) ? 'Dinheiro' : /cr[eé]dito/i.test(payment) ? 'Cartão de Crédito' : /d[eé]bito/i.test(payment) ? 'Cartão de Débito' : '' };
             if (!finalize(o, 'Pagar depois')) return;
             if (!await save()) return toast('Não foi possível confirmar o pedido. Confira antes de tentar novamente.');
+            void notifyCommittedOrder();
             $('whatsapp-input').value = '';
             scheduleAutomaticOrderPrint(o);
             switchTab('pedidos');
         }
 
         // ---------- Admin do cardápio ----------
+        async function addPizzaFlavor() {
+            if (!canManagePromotions()) return toast('Apenas administrador e gerente podem alterar o cardápio.');
+            const name = $('pizza-flavor-name').value.trim();
+            const description = $('pizza-flavor-description').value.trim();
+            const sweet = $('pizza-flavor-type').value === 'doce';
+            if (!name) return toast('Informe o nome do sabor.');
+            const { PZ, DOCE } = window.GabryelleMenu.pizzaFlavors(S.menu);
+            if ([...PZ, ...DOCE].some(flavor => flavor[0].toLocaleLowerCase() === name.toLocaleLowerCase())) {
+                return toast('Já existe um sabor com esse nome.');
+            }
+            if (!Array.isArray(S.menu.customFlavors)) S.menu.customFlavors = [];
+            S.menu.customFlavors.push({ name, description, sweet });
+            if (!await save()) return;
+            renderCardapioAdmin();
+            renderMenu();
+            toast(`${name} adicionado aos sabores.`);
+        }
         function setP(k, a, b, v) {
             if (!canManagePromotions()) return toast('Apenas administrador e gerente podem alterar preços.');
             const M = S.menu, n = parseFloat(String(v).replace(',', '.')) || 0, names = Object.keys(M.cats);
@@ -5161,6 +5330,12 @@ R$ 130,00
             const dayOptions = PROMOTION_DAYS.map(day => `<label class="flex items-center gap-2 rounded-lg border border-dark-border bg-dark-bg px-3 py-2 text-xs text-gray-200"><input type="checkbox" ${M.promotionDays.includes(day.value) ? 'checked' : ''} onchange="setPromotionDay(${day.value},this.checked)"><span>${day.label}</span></label>`).join('');
             let h = card('Dias e preços promocionais', `<p class="text-xs text-gray-400 mb-3">Selecione os dias e informe os preços promocionais. Campo vazio mantém o preço normal. Por padrão, quarta e quinta estão selecionadas.</p><div class="grid grid-cols-2 sm:grid-cols-4 gap-2">${dayOptions}</div>`);
             h += card('Pizzas — preço por tamanho (vale para todos os sabores)', `<div class="grid grid-cols-5 gap-2 mb-1"><span></span>${head}</div>${grid('Salgadas', M.pt, 'pt')}${promoGrid('Promo salgadas', M.pt, 'pt')}${grid('Doces', M.pd, 'pd')}${promoGrid('Promo doces', M.pd, 'pd')}${grid('Máx. sabores', M.mf, 'mf')}`);
+            h += card('Adicionar sabor de pizza', `<div class="flex flex-wrap gap-2">
+                <input id="pizza-flavor-name" maxlength="80" placeholder="Nome do sabor" aria-label="Nome do sabor" class="bg-dark-bg border border-dark-border rounded p-2 text-xs text-gray-200">
+                <input id="pizza-flavor-description" maxlength="160" placeholder="Ingredientes" aria-label="Ingredientes" class="bg-dark-bg border border-dark-border rounded p-2 text-xs text-gray-200">
+                <select id="pizza-flavor-type" aria-label="Tipo do sabor" class="bg-dark-bg border border-dark-border rounded p-2 text-xs text-gray-200"><option value="salgada">Salgada</option><option value="doce">Doce</option></select>
+                <button type="button" onclick="addPizzaFlavor()" class="bg-gold-500 text-black rounded px-3 py-2 text-xs font-bold">Adicionar sabor</button>
+                </div><p class="mt-2 text-xs text-gray-400">O preço segue a tabela de pizzas por tamanho.</p>`);
             h += card('Taxa de serviço das mesas', `<div class="flex justify-between items-center text-xs text-gray-300"><span>Percentual sobre o total da comanda (%)</span>${inp(M.svc, "setP('svc',0,null,this.value)")}</div>`);
             h += card('Acréscimos (borda e adicionais)', `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">${M.ac.map((a, i) => `<div class="flex justify-between items-center text-xs text-gray-300"><span>${a[0]}</span>${inp(a[1], `setP('ac',${i},null,this.value)`)}</div>`).join('')}</div>`);
             names.forEach((c, ci) => h += card(c, `<div class="grid grid-cols-1 xl:grid-cols-2 gap-2">${M.cats[c].map((it, ii) => `<div class="flex flex-wrap justify-between items-center gap-2 text-xs text-gray-300 border-b border-dark-border pb-2"><span class="min-w-32">${esc(it[0])}</span><div class="flex items-center gap-2"><label class="flex items-center gap-1 text-[10px] text-gray-500">Normal ${inp(it[1], `setP('c',${ci},${ii},this.value)`)}</label><label class="flex items-center gap-1 text-[10px] text-emerald-300">Promo ${promoInp(`item:${ci}:${ii}`, it[1])}</label></div></div>`).join('')}</div>`));

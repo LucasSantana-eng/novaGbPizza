@@ -1,0 +1,908 @@
+/* ==========================================
+   ESTILOS DA EXTENSÃO v3.0 - PAINEL LATERAL
+   ========================================== */
+
+/* Container principal da barra lateral */
+#sistema-pedidos-sidebar {
+  position: fixed;
+  right: 0;
+  top: 0;
+  width: 380px;
+  height: 100vh;
+  background-color: #fff;
+  box-shadow: -2px 0 10px rgba(0, 0, 0, 0.15);
+  z-index: 99999;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid #e5e5e5;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  overflow: hidden;
+}
+
+/* Iframe dentro do sidebar */
+#sistema-pedidos-iframe {
+  flex: 1;
+  border: none;
+  width: 100%;
+  overflow: auto;
+}
+
+/* Botão de minimizar/expandir */
+#sistema-pedidos-toggle-btn {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background-color: #25d366;
+  color: white;
+  border: none;
+  cursor: pointer;
+  font-size: 20px;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  z-index: 99998;
+  transition: all 0.3s ease;
+  font-weight: bold;
+}
+
+#sistema-pedidos-toggle-btn:hover {
+  background-color: #1ead4f;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  transform: scale(1.05);
+}
+
+/* Quando painel está recolhido */
+#sistema-pedidos-sidebar.collapsed {
+  display: none;
+}
+
+#sistema-pedidos-sidebar.collapsed ~ #sistema-pedidos-toggle-btn {
+  display: flex;
+}
+
+/* Ajusta o container principal do WhatsApp */
+#app.whatsapp-with-sidebar {
+  width: calc(100% - 380px) !important;
+  transition: width 0.3s ease;
+}
+
+#app:not(.whatsapp-with-sidebar) {
+  width: 100%;
+  transition: width 0.3s ease;
+}
+
+/* ==========================================
+   ESTILOS DENTRO DO IFRAME (whatsapp-pedido-v3.html)
+   ========================================== */
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  background-color: #f5f5f5;
+  color: #333;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+/* ===== TELAS ===== */
+.tela-login,
+.tela-principal {
+  display: none;
+}
+
+.tela-principal.ativo {
+  display: block;
+}
+
+/* ===== TELA DE LOGIN ===== */
+.tela-login.ativo {
+  height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  overflow-y: auto;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 100000;
+}
+
+.login-container {
+  background: white;
+  padding: 2.5rem;
+  border-radius: 16px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+  width: 100%;
+  max-width: 380px;
+  animation: slideUp 0.4s ease-out;
+}
+
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.login-header {
+  text-align: center;
+  margin-bottom: 2rem;
+}
+
+.login-header h1 {
+  font-size: 28px;
+  font-weight: 800;
+  color: #333;
+  margin-bottom: 0.5rem;
+}
+
+.login-header p {
+  font-size: 14px;
+  color: #999;
+  font-weight: 500;
+}
+
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.2rem;
+}
+
+.login-form .form-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.input-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #333;
+  margin-bottom: 0.5rem;
+  display: block;
+}
+
+.input-field {
+  padding: 0.85rem;
+  border: 1.5px solid #e0e0e0;
+  border-radius: 8px;
+  font-size: 14px;
+  transition: all 0.2s ease;
+  font-family: inherit;
+}
+
+.input-field:focus {
+  outline: none;
+  border-color: #667eea;
+  box-shadow: 0 0 0 4px rgba(102, 126, 234, 0.15);
+  background-color: #f8f9ff;
+}
+
+.input-field::placeholder {
+  color: #bbb;
+}
+
+.caixas-disponiveis {
+  background-color: #f9f9f9;
+  padding: 0.8rem;
+  border-radius: 8px;
+  border: 1px solid #eee;
+  margin-top: 0.5rem;
+}
+
+#listaCaixasDisp {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  max-height: 100px;
+  overflow-y: auto;
+}
+
+.caixa-item {
+  background-color: white;
+  padding: 0.5rem;
+  border-radius: 4px;
+  border-left: 3px solid #667eea;
+  font-size: 11px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.caixa-item:hover {
+  background-color: #f0f0ff;
+  transform: translateX(2px);
+}
+
+.btn {
+  padding: 0.85rem 1.2rem;
+  border: none;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.btn-primary {
+  background-color: #667eea;
+  color: white;
+  width: 100%;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background-color: #5568d3;
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(102, 126, 234, 0.5);
+}
+
+.btn-primary:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.btn-primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.btn-secondary {
+  background-color: #e5e5e5;
+  color: #333;
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background-color: #d0d0d0;
+}
+
+.login-info {
+  text-align: center;
+  margin-top: 1rem;
+  font-size: 11px;
+  color: #999;
+}
+
+.erro-mensagem {
+  background-color: #fee;
+  color: #c33;
+  padding: 0.7rem;
+  border-radius: 6px;
+  font-size: 12px;
+  border: 1px solid #fcc;
+}
+
+/* ===== TELA PRINCIPAL ===== */
+[hidden] {
+  display: none !important;
+}
+
+.container {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow-y: auto;
+  background-color: #f5f5f5;
+  padding-bottom: 1rem;
+}
+
+.header {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  padding: 1rem;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.header-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.5rem;
+}
+
+.header h1 {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.btn-logout {
+  background: rgba(255, 255, 255, 0.2);
+  border: none;
+  color: white;
+  padding: 0.4rem 0.6rem;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 14px;
+  transition: all 0.2s ease;
+}
+
+.btn-logout:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+.subtitle {
+  font-size: 12px;
+  opacity: 0.9;
+}
+
+.user-info {
+  font-size: 11px;
+  opacity: 0.8;
+  margin-top: 0.3rem;
+}
+
+.atalhos-pedido {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.atalhos-pedido a {
+  color: white;
+  padding: 0.25rem 0.6rem;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  border-radius: 5px;
+  text-decoration: none;
+}
+
+#secaoEndereco,
+#secaoItens,
+#secaoFinalizar {
+  scroll-margin-top: 180px;
+}
+
+.endereco-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+.endereco-grid .form-group {
+  min-width: 0;
+  margin: 0;
+}
+
+.endereco-grid .input-field {
+  width: 100%;
+  min-width: 0;
+}
+
+#detalhesEndereco summary {
+  cursor: pointer;
+  display: list-item;
+}
+
+#detalhesEndereco:not([open]) summary {
+  margin-bottom: 0;
+}
+
+/* ===== FORM SECTIONS ===== */
+.form-section {
+  background: white;
+  margin: 0.8rem;
+  padding: 1rem;
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+.label {
+  display: block;
+  font-weight: 600;
+  font-size: 12px;
+  color: #333;
+  margin-bottom: 0.6rem;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.form-group {
+  margin-bottom: 0.8rem;
+}
+
+.form-group:last-child {
+  margin-bottom: 0;
+}
+
+.form-row {
+  display: flex;
+  gap: 0.6rem;
+}
+
+#btnUsarContato {
+  margin: 0.5rem 0 0.8rem;
+  padding: 0.5rem 0.75rem;
+}
+
+/* ===== SELETOR DE SERVIÇO ===== */
+.service-selector {
+  display: flex;
+  gap: 0.6rem;
+}
+
+.service-btn {
+  flex: 1;
+  padding: 0.7rem;
+  border: 2px solid #ddd;
+  background: white;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  transition: all 0.2s ease;
+}
+
+.service-btn:hover {
+  border-color: #667eea;
+}
+
+.service-btn.active {
+  background-color: #667eea;
+  color: white;
+  border-color: #667eea;
+}
+
+/* ===== SELETOR DE ENTREGA ===== */
+.select-wrapper {
+  position: relative;
+}
+
+.select-wrapper select {
+  width: 100%;
+  padding: 0.7rem;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  font-size: 13px;
+  background-color: white;
+  cursor: pointer;
+  appearance: none;
+  padding-right: 2rem;
+  background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
+  background-repeat: no-repeat;
+  background-position: right 0.7rem center;
+  background-size: 1rem;
+  padding-right: 2rem;
+}
+
+.select-wrapper select:focus {
+  outline: none;
+  border-color: #667eea;
+  box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+}
+
+.pizza-opcoes {
+  max-height: 150px;
+  overflow-y: auto;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  padding: 0.5rem;
+}
+
+.pizza-opcoes label {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.25rem 0;
+}
+
+/* ===== ITENS DO PEDIDO ===== */
+.items-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1rem;
+}
+
+.btn-add-item {
+  background-color: #667eea;
+  color: white;
+  border: none;
+  padding: 0.4rem 0.7rem;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.btn-add-item:hover {
+  background-color: #5568d3;
+}
+
+.items-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin-bottom: 1rem;
+}
+
+.item-card {
+  background: #f9f9f9;
+  border: 1px solid #eee;
+  border-radius: 6px;
+  padding: 0.7rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.item-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.item-header strong {
+  font-size: 12px;
+  color: #333;
+}
+
+.item-qty {
+  background-color: #667eea;
+  color: white;
+  padding: 0.2rem 0.5rem;
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.item-details {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.item-details small {
+  font-size: 11px;
+  color: #666;
+  font-style: italic;
+}
+
+.item-price {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  color: #667eea;
+}
+
+.item-actions {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: flex-end;
+}
+
+.item-btn {
+  background: white;
+  border: 1px solid #ddd;
+  padding: 0.3rem 0.5rem;
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: 12px;
+  transition: all 0.2s ease;
+}
+
+.item-btn:hover {
+  background-color: #f0f0f0;
+}
+
+/* ===== TOTALIZADORES ===== */
+.totals-section {
+  background: #f9f9f9;
+  padding: 0.8rem;
+  border-radius: 6px;
+  border: 1px solid #eee;
+  margin-top: 0.8rem;
+}
+
+.total-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  margin-bottom: 0.4rem;
+  color: #666;
+}
+
+.total-row:last-child {
+  margin-bottom: 0;
+}
+
+.total-row strong {
+  color: #333;
+}
+
+.total-final {
+  border-top: 2px solid #ddd;
+  padding-top: 0.6rem;
+  margin-top: 0.6rem;
+  font-size: 14px;
+  font-weight: 700;
+  color: #667eea;
+}
+
+/* ===== FORMAS DE PAGAMENTO ===== */
+.payment-methods {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin-bottom: 1rem;
+}
+
+.payment-option {
+  display: flex;
+  align-items: center;
+  padding: 0.6rem;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.payment-option:hover {
+  background-color: #f9f9f9;
+  border-color: #667eea;
+}
+
+.payment-option input[type="radio"] {
+  margin-right: 0.6rem;
+  cursor: pointer;
+}
+
+.radio-label {
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+/* ===== CAMPO DE TROCO ===== */
+.input-with-prefix {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.prefix {
+  position: absolute;
+  left: 0.7rem;
+  font-weight: 600;
+  color: #999;
+  font-size: 12px;
+}
+
+.input-with-prefix .input-field {
+  padding-left: 2rem;
+}
+
+.change-info {
+  font-size: 11px;
+  margin-top: 0.3rem;
+  font-weight: 600;
+}
+
+/* ===== TEXTAREA ===== */
+.textarea-field {
+  width: 100%;
+  padding: 0.7rem;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  font-size: 12px;
+  font-family: inherit;
+  resize: vertical;
+  transition: all 0.2s ease;
+}
+
+.textarea-field:focus {
+  outline: none;
+  border-color: #667eea;
+  box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+}
+
+/* ===== AÇÕES FINAIS ===== */
+.actions {
+  display: flex;
+  gap: 0.6rem;
+  margin-bottom: 1rem;
+}
+
+.actions button {
+  flex: 1;
+}
+
+/* ===== MODAL ===== */
+.modal {
+  display: none;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.5);
+  z-index: 1000;
+  align-items: center;
+  justify-content: center;
+  animation: fadeIn 0.2s ease;
+}
+
+.modal.show {
+  display: flex;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.modal-content {
+  background: white;
+  border-radius: 8px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+  max-width: 440px;
+  width: 94%;
+  max-height: 94vh;
+  display: flex;
+  flex-direction: column;
+  animation: slideUp 0.3s ease;
+}
+
+@keyframes slideUp {
+  from {
+    transform: translateY(20px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1rem;
+  border-bottom: 1px solid #eee;
+}
+
+.modal-header h2 {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.btn-close {
+  background: none;
+  border: none;
+  font-size: 24px;
+  cursor: pointer;
+  color: #999;
+  padding: 0;
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s ease;
+}
+
+.btn-close:hover {
+  color: #333;
+}
+
+.modal-body {
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  overflow-y: auto;
+}
+
+.categorias-itens {
+  display: flex;
+  gap: 0.4rem;
+  overflow-x: auto;
+  padding-bottom: 0.25rem;
+}
+
+.categorias-itens button,
+.produtos-itens button {
+  background: white;
+  border: 1px solid #d5d8e5;
+  border-radius: 6px;
+  color: #333;
+  cursor: pointer;
+  padding: 0.5rem;
+  font: inherit;
+}
+
+.categorias-itens button {
+  white-space: nowrap;
+}
+
+.categorias-itens button[aria-pressed="true"],
+.produtos-itens button[aria-pressed="true"] {
+  background: #e9edff;
+  border-color: #667eea;
+  color: #384bba;
+  font-weight: 700;
+}
+
+.produtos-itens {
+  display: grid;
+  gap: 0.3rem;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.produtos-itens h3 {
+  color: #555;
+  font-size: 12px;
+  margin-top: 0.35rem;
+}
+
+.produtos-itens button {
+  text-align: left;
+}
+
+.produtos-itens button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.modal-footer {
+  display: flex;
+  gap: 0.6rem;
+  padding: 1rem;
+  border-top: 1px solid #eee;
+}
+
+.modal-footer button {
+  flex: 1;
+}
+
+/* ===== RESPONSIVIDADE ===== */
+@media (max-width: 1200px) {
+  #sistema-pedidos-sidebar {
+    width: 320px;
+  }
+  
+  #app.whatsapp-with-sidebar {
+    width: calc(100% - 320px) !important;
+  }
+}
+
+@media (max-width: 768px) {
+  #sistema-pedidos-sidebar {
+    width: 100%;
+    right: auto;
+    left: 0;
+    box-shadow: 2px 0 10px rgba(0, 0, 0, 0.15);
+    border-left: none;
+    border-right: 1px solid #e5e5e5;
+  }
+  
+  #app.whatsapp-with-sidebar {
+    width: 100% !important;
+  }
+  
+  .form-row {
+    flex-direction: column;
+  }
+}

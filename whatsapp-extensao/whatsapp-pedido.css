@@ -1,0 +1,489 @@
+/* ==========================================
+   ESTILOS DO FORMULÁRIO DE PEDIDOS
+   ========================================== */
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  background-color: #f5f5f5;
+  color: #333;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.container {
+  width: 100%;
+  max-width: 380px;
+  padding: 12px;
+  overflow-y: auto;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Header */
+.header {
+  text-align: center;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 2px solid #25d366;
+}
+
+.header h1 {
+  font-size: 18px;
+  font-weight: 600;
+  color: #25d366;
+  margin-bottom: 2px;
+}
+
+.header .subtitle {
+  font-size: 11px;
+  color: #999;
+  font-weight: 500;
+}
+
+/* Seções do formulário */
+.form-section {
+  margin-bottom: 14px;
+  padding: 12px;
+  background-color: #fff;
+  border-radius: 8px;
+  border: 1px solid #e0e0e0;
+}
+
+.form-section.actions {
+  display: flex;
+  gap: 8px;
+  margin-top: auto;
+  position: sticky;
+  bottom: 0;
+  background-color: #f5f5f5;
+  border: none;
+  padding: 10px 12px;
+  z-index: 100;
+}
+
+/* Labels */
+.label {
+  display: block;
+  font-weight: 600;
+  font-size: 12px;
+  color: #333;
+  margin-bottom: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.input-label {
+  display: block;
+  font-weight: 500;
+  font-size: 12px;
+  color: #666;
+  margin-bottom: 4px;
+}
+
+/* Seletor de tipo de serviço */
+.service-selector {
+  display: flex;
+  gap: 8px;
+}
+
+.service-btn {
+  flex: 1;
+  padding: 10px 8px;
+  border: 2px solid #ddd;
+  border-radius: 6px;
+  background-color: #f9f9f9;
+  color: #666;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.service-btn:hover {
+  border-color: #25d366;
+  color: #25d366;
+}
+
+.service-btn.active {
+  background-color: #25d366;
+  color: white;
+  border-color: #25d366;
+}
+
+/* Formulário */
+.form-group {
+  margin-bottom: 10px;
+}
+
+.form-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.form-row .form-group {
+  flex: 1;
+  margin-bottom: 0;
+}
+
+.input-field {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  font-size: 12px;
+  font-family: inherit;
+  transition: border-color 0.2s ease;
+}
+
+.input-field:focus {
+  outline: none;
+  border-color: #25d366;
+  box-shadow: 0 0 0 2px rgba(37, 211, 102, 0.1);
+}
+
+.input-with-prefix {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.prefix {
+  position: absolute;
+  left: 10px;
+  font-weight: 500;
+  color: #999;
+  font-size: 12px;
+}
+
+.input-with-prefix .input-field {
+  padding-left: 25px;
+}
+
+.textarea-field {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  font-size: 12px;
+  font-family: inherit;
+  resize: vertical;
+  transition: border-color 0.2s ease;
+}
+
+.textarea-field:focus {
+  outline: none;
+  border-color: #25d366;
+  box-shadow: 0 0 0 2px rgba(37, 211, 102, 0.1);
+}
+
+/* Itens do pedido */
+.items-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.btn-add-item {
+  padding: 4px 8px;
+  background-color: #25d366;
+  color: white;
+  border: none;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.btn-add-item:hover {
+  background-color: #1ead4f;
+}
+
+.items-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.item-box {
+  background-color: #f9f9f9;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  padding: 8px;
+  position: relative;
+}
+
+.item-box .form-group {
+  margin-bottom: 6px;
+}
+
+.item-box .input-field {
+  font-size: 11px;
+  padding: 6px 8px;
+}
+
+.item-row {
+  display: flex;
+  gap: 6px;
+  align-items: flex-end;
+}
+
+.item-qty {
+  flex: 0 0 50px;
+}
+
+.item-name {
+  flex: 1;
+}
+
+.item-price {
+  flex: 0 0 70px;
+}
+
+.item-remove {
+  flex: 0 0 24px;
+  padding: 0 !important;
+  height: 28px;
+  min-width: 28px;
+  font-size: 11px;
+  color: #d32f2f;
+}
+
+.item-subtotal {
+  font-size: 11px;
+  color: #666;
+  text-align: right;
+  padding-right: 2px;
+  margin-top: 2px;
+}
+
+/* Totalizadores */
+.totals-section {
+  background-color: #f9f9f9;
+  border-top: 1px solid #ddd;
+  padding-top: 10px;
+  margin-top: 10px;
+}
+
+.total-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  margin-bottom: 6px;
+  color: #666;
+}
+
+.total-row strong {
+  color: #333;
+  font-weight: 600;
+}
+
+.total-final {
+  border-top: 2px solid #25d366;
+  padding-top: 8px;
+  margin-top: 8px;
+  color: #25d366 !important;
+  font-size: 14px !important;
+}
+
+.total-final strong {
+  color: #25d366;
+  font-size: 16px;
+}
+
+/* Pagamento */
+.payment-methods {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.payment-option {
+  display: flex;
+  align-items: center;
+  padding: 8px;
+  background-color: #f9f9f9;
+  border: 2px solid #ddd;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.payment-option:hover {
+  border-color: #25d366;
+}
+
+.payment-option input[type="radio"] {
+  margin-right: 6px;
+  cursor: pointer;
+  accent-color: #25d366;
+}
+
+.payment-option input[type="radio"]:checked ~ .radio-label {
+  font-weight: 600;
+  color: #25d366;
+}
+
+.radio-label {
+  font-size: 11px;
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
+
+.change-info {
+  font-size: 11px;
+  color: #666;
+  margin-top: 6px;
+  padding: 6px;
+  background-color: #f0f0f0;
+  border-radius: 4px;
+  text-align: right;
+}
+
+.change-info.positive {
+  color: #25d366;
+  background-color: #f1f9f5;
+  font-weight: 500;
+}
+
+.change-info.negative {
+  color: #d32f2f;
+  background-color: #ffebee;
+}
+
+/* Botões de ação */
+.btn {
+  padding: 10px 12px;
+  border: none;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  flex: 1;
+  text-align: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.btn-primary {
+  background-color: #25d366;
+  color: white;
+}
+
+.btn-primary:hover {
+  background-color: #1ead4f;
+  box-shadow: 0 2px 6px rgba(37, 211, 102, 0.3);
+}
+
+.btn-primary:active {
+  transform: scale(0.98);
+}
+
+.btn-secondary {
+  background-color: #f0f0f0;
+  color: #666;
+  border: 1px solid #ddd;
+}
+
+.btn-secondary:hover {
+  background-color: #e8e8e8;
+}
+
+.btn-secondary:active {
+  transform: scale(0.98);
+}
+
+/* Estados de carregamento */
+.btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Scrollbar customizada */
+.container::-webkit-scrollbar {
+  width: 6px;
+}
+
+.container::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.container::-webkit-scrollbar-thumb {
+  background-color: #ccc;
+  border-radius: 3px;
+}
+
+.container::-webkit-scrollbar-thumb:hover {
+  background-color: #999;
+}
+
+/* Responsividade */
+@media (max-width: 400px) {
+  .container {
+    padding: 8px;
+  }
+
+  .payment-methods {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .form-section.actions {
+    padding: 8px;
+  }
+}
+
+/* Animações */
+@keyframes slideIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.item-box {
+  animation: slideIn 0.2s ease;
+}
+
+/* Estado de sucesso */
+.success-message {
+  padding: 10px;
+  background-color: #c8e6c9;
+  border: 1px solid #4caf50;
+  border-radius: 6px;
+  color: #2e7d32;
+  font-size: 12px;
+  margin-bottom: 10px;
+  text-align: center;
+  animation: slideIn 0.3s ease;
+}
+
+/* Estado de erro */
+.error-message {
+  padding: 10px;
+  background-color: #ffcdd2;
+  border: 1px solid #f44336;
+  border-radius: 6px;
+  color: #c62828;
+  font-size: 12px;
+  margin-bottom: 10px;
+  text-align: center;
+  animation: slideIn 0.3s ease;
+}
