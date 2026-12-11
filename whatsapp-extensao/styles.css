@@ -35,7 +35,8 @@
 #sistema-pedidos-toggle-btn {
   position: fixed;
   right: calc(var(--pedidos-largura) + 12px);
-  bottom: 20px;
+  top: 50%;
+  transform: translateY(-50%);
   width: 50px;
   height: 50px;
   border-radius: 50%;
@@ -56,7 +57,7 @@
 #sistema-pedidos-toggle-btn:hover {
   background-color: #1ead4f;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-  transform: scale(1.05);
+  transform: translateY(-50%) scale(1.05);
 }
 
 /* Quando painel está recolhido */

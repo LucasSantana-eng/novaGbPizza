@@ -21,12 +21,14 @@ function setupDispatch(overrides = {}) {
     let saves = 0;
     const context = {
         S: { orders: [order], deliveryDrivers: [driver], caixa: { id: 'cash-1', status: 'ABERTO', deliveries: [] } },
-        currentUser: { name: 'Cozinha' },
+        currentUser: { name: 'Caixa' },
         supabaseClient: null,
         deliveryDispatchPending: false,
         deliveryDriverUpdatePending: false,
         orderCancellationPending: false,
         cashStatusSyncPending: false,
+        deliveryEditPending: false,
+        canHandleOnlineOrders: () => true,
         caixaAberto: () => context.S.caixa.status === 'ABERTO',
         $: () => ({ value: 'driver-1' }),
         syncSharedState: async () => true,
@@ -35,7 +37,7 @@ function setupDispatch(overrides = {}) {
         toast: message => messages.push(message),
         ...overrides
     };
-    const dispatch = extract('        async function kdsDone(', '        function stLabel(', 'kdsDone', context);
+    const dispatch = extract('        async function kdsDone(', '        function stLabel(', 'dispatchDelivery', context);
     return { context, order, driver, messages, saves: () => saves, dispatch };
 }
 
@@ -50,6 +52,36 @@ test('dispatch records the selected driver and fee once even for a paid delivery
     await env.dispatch(1);
     assert.equal(env.context.S.caixa.deliveries.length, 1);
     assert.equal(env.saves(), 1);
+});
+
+test('gestor apresenta seleção e expedição; KDS não despacha delivery', async () => {
+    const env = setupDispatch();
+    const kdsDone = extract('        async function kdsDone(', '        function stLabel(', 'kdsDone', env.context);
+    await kdsDone(1);
+    assert.equal(env.order.status, 'PENDENTE');
+    assert.match(env.messages[0], /gestor de pedidos/);
+    assert.equal(env.saves(), 0);
+
+    const elements = {
+        'clear-order-history': { classList: { toggle() {} } },
+        'orders-list-body': { querySelectorAll: () => [] },
+        'kds-count': {}, 'kds-cards-container': {}
+    };
+    const context = {
+        S: env.context.S, $: id => elements[id],
+        canClearOrderHistory: () => false, canHandleOnlineOrders: () => true,
+        stLabel: () => ['Em preparação', 'gold'], isOrderOpen: order => !order.paid,
+        isAdmin: () => false, esc: String, money: String, where: () => 'Delivery',
+        expandedOrderId: 1, lucide: { createIcons() {} },
+        orderAgeMinutes: () => 1, ORDER_DELAY_MINUTES: 10, formatOrderAge: () => '1 min'
+    };
+    env.order.items = [];
+    extract('        function renderOrdersList(', '        function limparHistoricoPedidos(', 'renderOrdersList', context)();
+    extract('        function renderKDS(', '        // ---------- Mesas ----------', 'renderKDS', context)();
+    assert.match(elements['orders-list-body'].innerHTML, /delivery-driver-1/);
+    assert.match(elements['orders-list-body'].innerHTML, /dispatchDelivery\(1\)/);
+    assert.doesNotMatch(elements['kds-cards-container'].innerHTML, /delivery-driver-1|kdsDone\(1\)/);
+    assert.match(elements['kds-cards-container'].innerHTML, /gestor de pedidos/);
 });
 
 test('dispatch requires an open cash session, a valid driver, and a valid fee', async () => {

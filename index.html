@@ -818,7 +818,7 @@
             </div>
             <p id="payment-error" class="hidden text-xs text-red-400"></p>
             <div class="flex justify-end gap-2">
-                <button type="button" onclick="closePaymentModal()" class="rounded-lg border border-dark-border px-4 py-2 text-xs text-gray-300 hover:text-white">Cancelar</button>
+                <button id="payment-later-button" type="button" onclick="closePaymentModal()" class="rounded-lg border border-dark-border px-4 py-2 text-xs text-gray-300 hover:text-white">Cancelar</button>
                 <button id="payment-confirm-button" type="button" onclick="confirmOrderPayment()" class="rounded-lg bg-emerald-500 px-4 py-2 text-xs font-bold text-black hover:bg-emerald-600">Confirmar pagamento</button>
             </div>
         </div>
@@ -971,6 +971,8 @@
         let tablePreviewWorkerBusy = false;
         let lastTablePreviewWorkerError = '';
         const printedWaiterPreviews = new Map();
+        const pendingTablePreviewPrints = new Map();
+        const tablePreviewGenerations = new Map();
         const printAgentPresenceSources = new Map();
         const PRINT_AGENT_PRESENCE_HEARTBEAT_MS = 5000;
         const PRINT_AGENT_PRESENCE_TIMEOUT_MS = 15000;
@@ -1442,6 +1444,55 @@ R$ 130,00
             return result;
         }
 
+        function tablePreviewStorageKey(mesaNumber) {
+            return `gp_table_preview_v1_${mesaNumber}`;
+        }
+
+        function getPrintedTablePreview(mesaNumber) {
+            try {
+                return localStorage.getItem(tablePreviewStorageKey(mesaNumber)) || printedWaiterPreviews.get(mesaNumber);
+            } catch (error) {
+                console.error('Não foi possível consultar a pré-conta impressa:', error);
+                return printedWaiterPreviews.get(mesaNumber);
+            }
+        }
+
+        function rememberTablePreview(bill) {
+            const signature = window.GabryelleMesa.previewSignature(bill);
+            printedWaiterPreviews.set(bill.mesa, signature);
+            try {
+                localStorage.setItem(tablePreviewStorageKey(bill.mesa), signature);
+            } catch (error) {
+                console.error('Não foi possível guardar a pré-conta impressa:', error);
+                toast('Pré-conta impressa, mas não foi possível guardar o registro neste computador.');
+            }
+        }
+
+        function clearTablePreview(mesaNumber) {
+            printedWaiterPreviews.delete(mesaNumber);
+            tablePreviewGenerations.set(mesaNumber, (tablePreviewGenerations.get(mesaNumber) || 0) + 1);
+            try {
+                localStorage.removeItem(tablePreviewStorageKey(mesaNumber));
+            } catch (error) {
+                console.error('Não foi possível remover o registro da pré-conta:', error);
+                toast('Operação concluída, mas não foi possível limpar o registro da pré-conta.');
+            }
+        }
+
+        function requestTablePreview(bill) {
+            const signature = window.GabryelleMesa.previewSignature(bill);
+            if (getPrintedTablePreview(bill.mesa) === signature || pendingTablePreviewPrints.has(signature)) return;
+            const generation = (tablePreviewGenerations.get(bill.mesa) || 0) + 1;
+            tablePreviewGenerations.set(bill.mesa, generation);
+            const printing = printTablePreview(bill).then(printed => {
+                if (printed && (tablePreviewGenerations.get(bill.mesa) || 0) === generation) rememberTablePreview(bill);
+            }).catch(error => {
+                console.error('Falha ao imprimir a pré-conta:', error);
+                toast('Não foi possível imprimir a pré-conta. Confira a impressora e tente novamente.');
+            }).finally(() => pendingTablePreviewPrints.delete(signature));
+            pendingTablePreviewPrints.set(signature, printing);
+        }
+
         async function processTablePreviewPrintJob() {
             if (tablePreviewWorkerBusy || !currentUser || !isPrintAgentConnected()) return;
             tablePreviewWorkerBusy = true;
@@ -1450,9 +1501,10 @@ R$ 130,00
                 const { job } = await callOrderBridge('table_preview_claim', { targetId });
                 lastTablePreviewWorkerError = '';
                 if (!job) return;
+                const generation = tablePreviewGenerations.get(job.bill.mesa) || 0;
                 const printed = await printThermal('caixa', job.bill.id, job.bill);
-                if (printed && job.bill.waiterPreview) {
-                    printedWaiterPreviews.set(job.bill.mesa, window.GabryelleMesa.previewSignature(job.bill));
+                if (printed && job.bill.waiterPreview && (tablePreviewGenerations.get(job.bill.mesa) || 0) === generation) {
+                    rememberTablePreview(job.bill);
                 }
                 await callOrderBridge('table_preview_result', { targetId, jobId: job.id, printed });
                 if (!printed) toast('Falha ao imprimir a pré-conta solicitada pelo celular.');
@@ -2257,7 +2309,7 @@ R$ 130,00
         let kdsTableUpdatePending = false;
         let cashMovementSaving = false;
         let deliveryEditDraft = null, deliveryEditPending = false;
-        let mesaItemUpdatePending = false;
+        let mesaItemUpdatePending = false, mesaTransferPending = false;
         let deliveryDispatchPending = false, deliveryDriverUpdatePending = false, orderCancellationPending = false;
 
         const $ = id => document.getElementById(id);
@@ -3295,9 +3347,9 @@ R$ 130,00
             return true;
         }
         async function createOrder() {
-            if (cashStatusSyncPending || deliveryEditPending) return toast('Aguarde a operação em andamento.');
+            if (cashStatusSyncPending || deliveryEditPending || (typeof mesaTransferPending !== 'undefined' && mesaTransferPending)) return toast('Aguarde a operação em andamento.');
             if (supabaseClient && !await syncSharedState()) return toast('Não foi possível atualizar o caixa. Tente novamente.');
-            if (cashStatusSyncPending || deliveryEditPending) return toast('Aguarde a operação em andamento.');
+            if (cashStatusSyncPending || deliveryEditPending || (typeof mesaTransferPending !== 'undefined' && mesaTransferPending)) return toast('Aguarde a operação em andamento.');
             if (!cart.length) return toast('Adicione itens ao pedido');
             if (!currentUser) return toast('Faça login antes de lançar um pedido.');
             const type = $('o-type').value;
@@ -3335,6 +3387,7 @@ R$ 130,00
             if ($('o-print').checked) scheduleAutomaticOrderPrint(o);
         }
         function receive(id) {
+            if (typeof mesaTransferPending !== 'undefined' && mesaTransferPending) return toast('Aguarde a transferência da mesa.');
             if (typeof deliveryEditPending !== 'undefined' && deliveryEditPending) return toast('Aguarde a edição do delivery.');
             if (!caixaAberto()) return toast('O caixa está fechado. Abra um novo caixa antes de receber pagamentos.');
             const order = S.orders.find(item => String(item.id) === String(id));
@@ -3389,7 +3442,8 @@ R$ 130,00
             $('payment-modal-title').textContent = mesaNumber === null ? 'Receber pagamento' : `Fechar conta da Mesa ${mesaNumber}`;
             $('payment-modal-context').textContent = mesaNumber === null
                 ? `Pedido #${openOrders[0].id}${openOrders[0].type === 'DELIVERY' ? ' • confirme o pagamento após o retorno do entregador' : openOrders[0].serviceType === 'RETIRADA' ? ' • confirme o pagamento na retirada' : ''}`
-                : `${openOrders.length} pedido(s) em aberto • pré-conta será impressa`;
+                : `${openOrders.length} pedido(s) em aberto • pagamento pendente`;
+            $('payment-later-button').textContent = mesaNumber === null ? 'Cancelar' : 'Deixar pendente';
             $('payment-modal-total').textContent = money(total);
             $('payment-lines').innerHTML = '';
             const preference = openOrders[0].payPref;
@@ -3401,11 +3455,7 @@ R$ 130,00
             updatePaymentPreview();
             if (mesaNumber !== null) {
                 const bill = createMesaBill(mesaNumber, openOrders);
-                const printedSignature = printedWaiterPreviews.get(mesaNumber);
-                printedWaiterPreviews.delete(mesaNumber);
-                if (!printedSignature || printedSignature !== window.GabryelleMesa.previewSignature(bill)) {
-                    printTablePreview(bill);
-                }
+                requestTablePreview(bill);
             }
         }
         function addPaymentLine(method = 'PIX', amount = 0) {
@@ -3529,6 +3579,7 @@ R$ 130,00
             paymentSaving = true;
             try {
             if (typeof cashStatusSyncPending !== 'undefined' && cashStatusSyncPending) return toast('Aguarde a sincronização do caixa.');
+            if (typeof mesaTransferPending !== 'undefined' && mesaTransferPending) return toast('Aguarde a transferência da mesa.');
             if (typeof deliveryEditPending !== 'undefined' && deliveryEditPending) return toast('Aguarde a edição do delivery.');
             if (orderCancellationPending) return toast('Aguarde a conclusão do cancelamento.');
             if (!pendingPaymentTarget) return;
@@ -3623,6 +3674,7 @@ R$ 130,00
             const tableNumber = pendingPaymentTarget.mesaNumber;
             renderAll(false);
             if (!await save()) return toast('O pagamento não foi confirmado. Confira a conta antes de continuar.');
+            if (tableNumber !== null) clearTablePreview(tableNumber);
             closePaymentModal();
             const readyItems = orders.filter(order => order.status === 'PRONTO').reduce((count, order) =>
                 count + (order.items || []).reduce((itemCount, item) => itemCount + (Number(item.qty) || 0), 0), 0);
@@ -3633,7 +3685,91 @@ R$ 130,00
             }
         }
         function cancelOrder(id) { return cancelOrderAsync(id); }
+        async function reopenTable(id) {
+            if (!canHandleOnlineOrders()) return toast('Somente administrador, gerente ou caixa pode reabrir uma mesa.');
+            if (!currentUser) return toast('Faça login antes de reabrir a mesa.');
+            if (typeof mesaTransferPending !== 'undefined' && mesaTransferPending) return toast('Aguarde a transferência da mesa.');
+            if (orderCancellationPending || deliveryDispatchPending || cashStatusSyncPending || paymentSaving || deliveryEditPending) {
+                return toast('Aguarde a conclusão da operação em andamento.');
+            }
+            if (!caixaAberto()) return toast('A reabertura só está disponível no caixa em que a conta foi fechada.');
+            const order = S.orders.find(item => String(item.id) === String(id));
+            if (!order || order.type !== 'MESA' || !order.paid || order.status === 'CANCELADO' || !Number.isSafeInteger(order.paidAt)) {
+                return toast('Não foi possível identificar o fechamento desta mesa. Confira o caixa manualmente.');
+            }
+            const table = Number(order.mesa), paidAt = order.paidAt;
+            const closedOrders = S.orders.filter(item => item.type === 'MESA' && Number(item.mesa) === table && item.paid && item.paidAt === paidAt);
+            if (S.orders.some(item => item.type === 'MESA' && Number(item.mesa) === table &&
+                (isOrderOpen(item) || (item.paid && Number(item.paidAt) > paidAt)))) {
+                return toast('A mesa já foi utilizada novamente. Confira a conta manualmente antes de reabrir.');
+            }
+            const sales = (S.caixa.movs || []).filter(movement => movement.type === 'Venda' && movement.t === paidAt &&
+                movement.orderType === 'MESA' && movement.desc === `Pedido Nº ${movement.orderId} (Mesa ${table})`);
+            const ids = new Set(closedOrders.map(item => String(item.id)));
+            if (!sales.length || sales.some(movement => !ids.has(String(movement.orderId))) || closedOrders.some(item => {
+                const matching = sales.filter(movement => String(movement.orderId) === String(item.id));
+                const total = Number(item.total), discount = Number(item.discount || 0), removedService = Number(item.removedService || 0), service = Number(item.svc || 0);
+                return !matching.length || ![total, discount, removedService, service].every(value => Number.isFinite(value) && value >= 0)
+                    || matching.some(movement => !Number.isFinite(Number(movement.v)) || Number(movement.v) < 0)
+                    || matching.reduce((sum, movement) => sum + Math.round(Number(movement.v) * 100), 0) !== Math.round(total * 100);
+            })) {
+                return toast('Não foi possível conferir todos os pagamentos desta mesa no caixa atual. Faça a correção manual.');
+            }
+            if (!confirm(`Reabrir a Mesa ${table}? Os registros de pagamento serão cancelados no caixa atual e a conta voltará a ficar pendente. Confirme que o valor NÃO foi recebido. Esta ação não devolve dinheiro.`)) return;
+            const snapshot = JSON.stringify({ orders: S.orders, caixa: S.caixa, history: S.caixaHistory });
+            orderCancellationPending = true;
+            try {
+                if (supabaseClient && !await syncSharedState()) return toast('Não foi possível atualizar o caixa. Tente novamente.');
+                if (JSON.stringify({ orders: S.orders, caixa: S.caixa, history: S.caixaHistory }) !== snapshot || !caixaAberto() || cashStatusSyncPending) {
+                    return toast('Os pedidos ou o caixa foram alterados em outro dispositivo. Confira antes de reabrir.');
+                }
+                const currentOrders = S.orders.filter(item => ids.has(String(item.id)));
+                const currentSales = S.caixa.movs.filter(movement => movement.type === 'Venda' && movement.t === paidAt &&
+                    movement.orderType === 'MESA' && movement.desc === `Pedido Nº ${movement.orderId} (Mesa ${table})`);
+                const originals = [...currentOrders, ...currentSales].map(item => ({ item, value: JSON.stringify(item) }));
+                const timestamp = Date.now();
+                currentSales.forEach(movement => {
+                    movement.type = 'Venda cancelada';
+                    movement.cancelledAt = timestamp;
+                    movement.cancelledBy = currentUser.name;
+                    movement.cancellationReason = 'Reabertura de mesa';
+                });
+                currentOrders.forEach(item => {
+                    item.tableReopenHistory = [...(item.tableReopenHistory || []), {
+                        at: timestamp, by: currentUser.name, paidAt: item.paidAt, pay: item.pay,
+                        paymentDetails: item.paymentDetails, total: item.total,
+                        discount: item.discount || 0, removedService: item.removedService || 0, change: item.change || 0
+                    }];
+                    item.total = (Math.round(Number(item.total) * 100) + Math.round(Number(item.discount || 0) * 100)
+                        + Math.round(Number(item.removedService || 0) * 100)) / 100;
+                    item.svc = (Math.round(Number(item.svc || 0) * 100) + Math.round(Number(item.removedService || 0) * 100)) / 100;
+                    item.discount = 0;
+                    item.removedService = 0;
+                    item.paid = false;
+                    item.pay = '';
+                    delete item.paymentDetails;
+                    delete item.paidAt;
+                    delete item.change;
+                });
+                const changed = originals.map(entry => JSON.stringify(entry.item));
+                if (!await save()) {
+                    originals.forEach((entry, index) => {
+                        if (JSON.stringify(entry.item) !== changed[index]) return;
+                        Object.keys(entry.item).forEach(key => delete entry.item[key]);
+                        Object.assign(entry.item, JSON.parse(entry.value));
+                    });
+                    renderAll(false);
+                    return toast('Não foi possível confirmar a reabertura. Confira o caixa antes de continuar.');
+                }
+                clearTablePreview(table);
+                renderAll(false);
+                toast(`Mesa ${table} reaberta. O pagamento está pendente; nenhum dinheiro foi devolvido.`);
+            } finally {
+                orderCancellationPending = false;
+            }
+        }
         async function cancelOrderAsync(id) {
+            if (typeof mesaTransferPending !== 'undefined' && mesaTransferPending) return toast('Aguarde a transferência da mesa.');
             if (typeof deliveryEditPending !== 'undefined' && deliveryEditPending) return toast('Aguarde a edição do delivery.');
             if (orderCancellationPending || deliveryDispatchPending || cashStatusSyncPending) return toast('Aguarde a conclusão da operação em andamento.');
             if (!currentUser) return toast('Faça login antes de cancelar um pedido.');
@@ -3701,6 +3837,7 @@ R$ 130,00
             }
         }
         async function kdsDone(id, batchIndex = null) {
+            if (typeof mesaTransferPending !== 'undefined' && mesaTransferPending) return toast('Aguarde a transferência da mesa.');
             if (typeof deliveryEditPending !== 'undefined' && deliveryEditPending) return toast('Aguarde a edição do delivery.');
             if (deliveryDispatchPending || deliveryDriverUpdatePending || orderCancellationPending) return toast('Aguarde a conclusão da alteração anterior.');
             const order = S.orders.find(item => String(item.id) === String(id));
@@ -3729,6 +3866,13 @@ R$ 130,00
                     kdsTableUpdatePending = false;
                 }
             }
+            return toast('Expedição de delivery deve ser feita no gestor de pedidos.');
+        }
+        async function dispatchDelivery(id) {
+            if (!canHandleOnlineOrders()) return toast('Somente administrador, gerente ou caixa pode expedir delivery.');
+            if (deliveryEditPending || deliveryDispatchPending || deliveryDriverUpdatePending || orderCancellationPending || cashStatusSyncPending) return toast('Aguarde a conclusão da operação em andamento.');
+            const order = S.orders.find(item => String(item.id) === String(id));
+            if (!order || order.type !== 'DELIVERY' || order.status !== 'PENDENTE') return toast('Este delivery não está mais pendente.');
             if (!currentUser) return toast('Faça login antes de expedir o pedido.');
             if (!caixaAberto()) return toast('Abra o caixa antes de expedir o delivery.');
             const driverId = $(`delivery-driver-${id}`)?.value;
@@ -4021,6 +4165,8 @@ R$ 130,00
 
         function renderOrdersList() {
             $('clear-order-history').classList.toggle('hidden', !canClearOrderHistory());
+            const selectedDrivers = new Map(Array.from($('orders-list-body').querySelectorAll?.('[data-delivery-driver]') || [],
+                select => [select.dataset.deliveryDriver, select.value]));
             $('orders-list-body').innerHTML = S.orders.slice().reverse().map(o => {
                 const [l, c] = stLabel(o), live = o.status !== 'CANCELADO';
                 const deferred = o.type === 'DELIVERY' || o.serviceType === 'RETIRADA';
@@ -4056,9 +4202,13 @@ R$ 130,00
                             ${!o.paid && o.cashChangeFor ? `<div class="flex justify-between"><span>Troco previsto para ${money(o.cashChangeFor)}</span><span>${money(o.cashChangeFor - o.total)}</span></div>` : ''}
                             ${o.paid && o.change ? `<div class="flex justify-between"><span>Troco</span><span>${money(o.change)}</span></div>` : ''}
                             ${(o.editHistory || []).filter(entry => entry.adjustment).map(entry => `<div class="flex justify-between text-amber-400"><span>${entry.adjustment.amount < 0 ? 'Devolvido' : 'Recebido'} • ${esc(entry.adjustment.method)}</span><span>${money(Math.abs(entry.adjustment.amount))}</span></div>`).join('')}
+                            ${(o.tableReopenHistory || []).map(entry => `<div class="text-amber-400">Mesa reaberta em ${esc(caixaDateTime(entry.at))} por ${esc(entry.by)} • pagamento anterior: ${money(entry.total)}</div>`).join('')}
+                            ${(o.tableTransferHistory || []).map(entry => `<div class="text-gray-400">Transferida da mesa ${esc(entry.from)} para ${esc(entry.to)} em ${esc(caixaDateTime(entry.at))} por ${esc(entry.by)}</div>`).join('')}
                         </div>
                         ${isAdmin() && o.paid && caixaAberto() ? `<div class="border-t border-dark-border pt-2">${(S.caixa.movs || []).map((m, i) => m.type === 'Venda' && String(m.orderId) === String(o.id) && PAYS.includes(m.pay) ? `<div class="flex justify-between gap-2 text-gray-400"><span>${esc(m.pay)} • ${money(m.v)}</span><button class="text-gold-400" onclick="correctPaymentMethod('${esc(String(S.caixa.id))}',${i},false)">Corrigir forma</button></div>` : '').join('')}</div>` : ''}
                         ${canHandleOnlineOrders() && o.type === 'DELIVERY' && ['PENDENTE', 'PRONTO'].includes(o.status) ? `<div class="flex justify-end gap-2 border-t border-dark-border pt-3">${o.editHistory?.[o.editHistory.length - 1]?.after ? `<button type="button" onclick="printDeliveryChange(${o.id},${o.editHistory.length - 1})" class="rounded-lg border border-dark-border px-4 py-2 text-gray-300">Reimprimir alteração</button>` : ''}<button type="button" onclick="openDeliveryEdit(${o.id})" class="rounded-lg border border-gold-500 px-4 py-2 text-gold-400">Editar delivery</button></div>` : ''}
+                        ${canHandleOnlineOrders() && o.type === 'DELIVERY' && o.status === 'PENDENTE' ? `<div class="flex flex-wrap items-end gap-2 border-t border-dark-border pt-3"><label class="flex-1 min-w-40 text-gray-300">Entregador<select id="delivery-driver-${o.id}" data-delivery-driver="${o.id}" class="mt-1 w-full bg-dark-bg border border-dark-border rounded-lg p-2 text-xs text-gray-200"><option value="">Selecione o entregador</option>${(S.deliveryDrivers || []).map(driver => `<option value="${esc(driver.id)}" ${selectedDrivers.get(String(o.id)) === String(driver.id) ? 'selected' : ''}>${esc(driver.name)}</option>`).join('')}</select></label><button type="button" onclick="dispatchDelivery(${o.id})" class="rounded-lg bg-emerald-500 px-4 py-2 font-bold text-black">Expedir delivery</button>${(S.deliveryDrivers || []).length ? '' : '<p class="w-full text-amber-400">Cadastre entregadores em Gestão de Equipe.</p>'}</div>` : ''}
+                        ${canHandleOnlineOrders() && o.type === 'MESA' && o.paid ? `<div class="flex justify-end border-t border-dark-border pt-3"><button type="button" onclick="reopenTable(${o.id})" class="rounded-lg border border-amber-500 px-4 py-2 text-amber-400">Reabrir mesa</button></div>` : ''}
                         ${canReceive ? `<div class="flex justify-end border-t border-dark-border pt-3"><button type="button" onclick="receive(${o.id})" class="rounded-lg bg-emerald-500 px-4 py-2 text-xs font-bold text-black hover:bg-emerald-600">${o.type === 'MESA' ? 'Fechar conta da mesa' : 'Fechar conta / Receber'}</button></div>` : ''}
                     </div>
                 </td></tr>`;
@@ -4121,11 +4271,9 @@ R$ 130,00
                         ? [{ ...order, at: batch.at, items, batchIndex }] : [];
                 });
             });
-            const selectedDrivers = new Map(Array.from(document.querySelectorAll('[data-delivery-driver]'), select => [select.dataset.deliveryDriver, select.value]));
             $('kds-count').textContent = p.length + (p.length === 1 ? ' Pedido Pendente' : ' Pedidos Pendentes');
             $('kds-cards-container').innerHTML = p.map(o => { const min = orderAgeMinutes(o);
-                const driverOptions = (S.deliveryDrivers || []).map(driver => `<option value="${esc(driver.id)}" ${selectedDrivers.get(String(o.id)) === String(driver.id) ? 'selected' : ''}>${esc(driver.name)}</option>`).join('');
-                return `<div class="bg-dark-card rounded-xl border border-gold-500/40 p-4 space-y-3"><div class="flex justify-between items-center border-b border-dark-border pb-2"><span class="text-lg font-bold text-white">${where(o)} <span class="text-xs text-gray-500">#${o.id}</span></span><span class="text-xs ${min > ORDER_DELAY_MINUTES ? 'bg-red-500/20 text-red-400' : 'bg-gold-500/20 text-gold-400'} px-2 py-0.5 rounded font-mono font-bold">${formatOrderAge(min)}</span></div><div class="text-xs text-gray-300 space-y-2">${o.items.map(x => `<div><div class="font-bold text-gold-400">${x.qty}x ${esc(x.name)}</div>${x.det.map(d => `<div class="pl-2 border-l-2 border-dark-border text-gray-400">${esc(d)}</div>`).join('')}${x.obs ? `<div class="pl-2 text-amber-400">OBS: ${esc(x.obs)}</div>` : ''}</div>`).join('')}</div>${o.type === 'DELIVERY' ? `<label class="block text-xs text-gray-300">Entregador<select id="delivery-driver-${o.id}" data-delivery-driver="${o.id}" class="mt-1 w-full bg-dark-bg border border-dark-border rounded-lg p-2 text-xs text-gray-200"><option value="">Selecione o entregador</option>${driverOptions}</select></label>${driverOptions ? '' : '<p class="text-xs text-amber-400">Cadastre entregadores em Gestão de Equipe.</p>'}${o.paid ? '<p class="text-xs text-emerald-400">Pedido pago • aguardando expedição</p>' : ''}` : ''}<button onclick="kdsDone(${o.id}${o.batchIndex === undefined ? '' : `,${o.batchIndex}`})" class="w-full bg-emerald-500 hover:bg-emerald-600 text-black font-bold py-2 rounded text-xs transition">PRONTO / EXPEDIR</button></div>`; }).join('') || '<p class="text-xs text-gray-500">Nenhum pedido pendente.</p>';
+                return `<div class="bg-dark-card rounded-xl border border-gold-500/40 p-4 space-y-3"><div class="flex justify-between items-center border-b border-dark-border pb-2"><span class="text-lg font-bold text-white">${where(o)} <span class="text-xs text-gray-500">#${o.id}</span></span><span class="text-xs ${min > ORDER_DELAY_MINUTES ? 'bg-red-500/20 text-red-400' : 'bg-gold-500/20 text-gold-400'} px-2 py-0.5 rounded font-mono font-bold">${formatOrderAge(min)}</span></div><div class="text-xs text-gray-300 space-y-2">${o.items.map(x => `<div><div class="font-bold text-gold-400">${x.qty}x ${esc(x.name)}</div>${x.det.map(d => `<div class="pl-2 border-l-2 border-dark-border text-gray-400">${esc(d)}</div>`).join('')}${x.obs ? `<div class="pl-2 text-amber-400">OBS: ${esc(x.obs)}</div>` : ''}</div>`).join('')}</div>${o.type === 'DELIVERY' ? '<p class="text-xs text-amber-400">Expedição pelo gestor de pedidos.</p>' : `<button onclick="kdsDone(${o.id}${o.batchIndex === undefined ? '' : `,${o.batchIndex}`})" class="w-full bg-emerald-500 hover:bg-emerald-600 text-black font-bold py-2 rounded text-xs transition">PRONTO</button>`}</div>`; }).join('') || '<p class="text-xs text-gray-500">Nenhum pedido pendente.</p>';
         }
 
         // ---------- Mesas ----------
@@ -4201,6 +4349,10 @@ R$ 130,00
 
             const orders = mesaOrders(selectedMesa);
             const total = orders.reduce((sum, o) => sum + o.total, 0);
+            const previousTransfer = $('mesa-transfer-destination');
+            const transferValue = Number(previousTransfer?.dataset.from) === selectedMesa ? previousTransfer.value : '';
+            const freeTables = Array.from({ length: TABLE_COUNT }, (_, index) => index + 1)
+                .filter(number => number !== selectedMesa && !mesaOrders(number).length);
             const items = orders.map(o => {
                 const ageMinutes = orderAgeMinutes(o);
                 const delayed = ageMinutes > ORDER_DELAY_MINUTES;
@@ -4219,10 +4371,65 @@ R$ 130,00
 
             panel.innerHTML = `<div class="flex items-center justify-between"><h3 class="font-bold text-sm text-gold-500">MESA ${String(selectedMesa).padStart(2, '0')}</h3><span class="text-[10px] ${orders.length ? 'text-gold-400' : 'text-emerald-400'}">${orders.length ? 'EM ABERTO' : 'LIVRE'}</span></div>
                 ${orders.length ? `<div class="mesa-orders-list max-h-[55vh] overflow-y-auto pr-1 space-y-3">${items}</div><div class="border-t border-dark-border pt-3 flex justify-between font-bold text-white"><span>TOTAL DA CONTA</span><span class="text-gold-400">${money(total)}</span></div>
-                <button onclick="fecharMesa(${selectedMesa})" class="w-full bg-emerald-500 hover:bg-emerald-600 text-black text-xs font-bold py-2.5 rounded-lg transition">FECHAR MESA / RECEBER CONTA</button>` : '<p class="text-xs text-gray-400">Esta mesa não possui pedidos em aberto.</p>'}
+                <button onclick="fecharMesa(${selectedMesa})" class="w-full bg-emerald-500 hover:bg-emerald-600 text-black text-xs font-bold py-2.5 rounded-lg transition">FECHAR MESA / RECEBER CONTA</button>
+                <div class="flex gap-2"><label class="flex-1 text-xs text-gray-300">Transferir para mesa livre<select id="mesa-transfer-destination" data-from="${selectedMesa}" class="mt-1 w-full bg-dark-bg border border-dark-border rounded-lg p-2 text-xs text-gray-200"><option value="">Selecione a mesa</option>${freeTables.map(number => `<option value="${number}" ${String(number) === transferValue ? 'selected' : ''}>Mesa ${String(number).padStart(2, '0')}</option>`).join('')}</select></label><button type="button" onclick="transferirMesa(${selectedMesa}, $('mesa-transfer-destination').value)" ${freeTables.length ? '' : 'disabled'} class="self-end rounded-lg border border-gold-500 px-3 py-2 text-xs font-bold text-gold-400 disabled:opacity-50">Transferir</button></div>${freeTables.length ? '' : '<p class="text-xs text-amber-400">Nenhuma mesa livre disponível.</p>'}` : '<p class="text-xs text-gray-400">Esta mesa não possui pedidos em aberto.</p>'}
                 <button onclick="adicionarItensMesa(${selectedMesa})" class="mesa-details-add-order w-full bg-dark-bg border border-dark-border hover:border-gold-500 text-gray-200 text-xs font-semibold py-2.5 rounded-lg transition">ADICIONAR ITENS À MESA</button>`;
         }
+        async function transferirMesa(origem, destino) {
+            if (!currentUser) return toast('Faça login antes de transferir a mesa.');
+            if (mesaTransferPending || mesaItemUpdatePending || kdsTableUpdatePending || paymentSaving || orderCancellationPending || cashStatusSyncPending || deliveryEditPending) {
+                return toast('Aguarde a conclusão da operação em andamento.');
+            }
+            if (!/^\d+$/.test(String(destino)) || !Number.isInteger(Number(origem)) || Number(origem) < 1 ||
+                Number(origem) > TABLE_COUNT || Number(destino) < 1 || Number(destino) > TABLE_COUNT || Number(origem) === Number(destino)) {
+                return toast('Selecione uma mesa de destino válida e diferente da origem.');
+            }
+            origem = Number(origem);
+            destino = Number(destino);
+            if (pendingPaymentTarget && [origem, destino].includes(pendingPaymentTarget.mesaNumber)) {
+                return toast('Feche a tela de pagamento antes de transferir a mesa.');
+            }
+            const orders = mesaOrders(origem);
+            if (!orders.length) return toast('A mesa de origem não possui pedidos em aberto.');
+            if (mesaOrders(destino).length) return toast('A mesa de destino está ocupada. Escolha uma mesa livre.');
+            if (!confirm(`Transferir toda a conta da Mesa ${origem} para a Mesa ${destino}? Pedidos ainda não lançados não serão transferidos. Avise a cozinha sobre a mudança; as comandas não serão reimpressas.`)) return;
+            const snapshot = JSON.stringify(orders);
+            mesaTransferPending = true;
+            try {
+                if (supabaseClient && !await syncSharedState()) return toast('Não foi possível atualizar as mesas. Verifique a conexão e tente novamente.');
+                const currentOrders = mesaOrders(origem);
+                if (JSON.stringify(currentOrders) !== snapshot || mesaOrders(destino).length) {
+                    return toast('A mesa de origem ou destino foi alterada. Confira as mesas e tente novamente.');
+                }
+                const timestamp = Date.now();
+                const originals = currentOrders.map(order => ({ order, value: JSON.stringify(order) }));
+                currentOrders.forEach(order => {
+                    order.mesa = destino;
+                    order.tableTransferHistory = [...(order.tableTransferHistory || []), {
+                        from: origem, to: destino, at: timestamp, by: currentUser.name
+                    }];
+                });
+                const changed = originals.map(entry => JSON.stringify(entry.order));
+                if (!await save()) {
+                    originals.forEach((entry, index) => {
+                        if (JSON.stringify(entry.order) !== changed[index]) return;
+                        Object.keys(entry.order).forEach(key => delete entry.order[key]);
+                        Object.assign(entry.order, JSON.parse(entry.value));
+                    });
+                    renderAll(false);
+                    return toast('Não foi possível confirmar a transferência. Confira as mesas antes de continuar.');
+                }
+                clearTablePreview(origem);
+                clearTablePreview(destino);
+                if (selectedMesa === origem) selectedMesa = destino;
+                renderAll(false);
+                toast(`Conta transferida da Mesa ${origem} para a Mesa ${destino}. Avise a cozinha.`);
+            } finally {
+                mesaTransferPending = false;
+            }
+        }
         async function removerItemMesa(id, index, removerTudo) {
+            if (typeof mesaTransferPending !== 'undefined' && mesaTransferPending) return toast('Aguarde a transferência da mesa.');
             if (mesaItemUpdatePending) return toast('Aguarde a conclusão da alteração anterior.');
             if (!currentUser) return toast('Faça login antes de alterar um pedido.');
             const order = S.orders.find(item => String(item.id) === String(id));
@@ -4286,9 +4493,11 @@ R$ 130,00
             switchTab('novo-pedido');
         }
         async function fecharMesa(n) {
+            if (typeof mesaTransferPending !== 'undefined' && mesaTransferPending) return toast('Aguarde a transferência da mesa.');
             if (supabaseClient && !await syncSharedState()) {
                 return toast('Não foi possível atualizar a mesa. Confira a conexão e tente novamente.');
             }
+            if (typeof mesaTransferPending !== 'undefined' && mesaTransferPending) return toast('Aguarde a transferência da mesa.');
             if (!caixaAberto()) return toast('O caixa está fechado. Abra um novo caixa antes de receber pagamentos.');
             const orders = mesaOrders(n);
             if (!orders.length) return toast('Esta mesa não possui pedidos em aberto');
@@ -4896,7 +5105,9 @@ R$ 130,00
                 const multiplier = qzSettings.options.multiplyOptions && text.startsWith('+') ? `${Number(x.qty) || 1}x ` : '';
                 return label ? `<div class="tk-det">${multiplier}${text.startsWith('+') ? '' : '› '}${label}${addonPrice(text)}</div>` : '';
             }).join('') + (x.obs ? `<div class="tk-obs">OBS: ${esc(x.obs)}</div>` : '');
-            const items = Array.isArray(o.items) ? o.items : [];
+            const orderItems = Array.isArray(o.items) ? o.items : [];
+            const items = type !== 'kitchen' && o.type === 'MESA' && o.accountPreview
+                ? window.GabryelleMesa.groupItems(orderItems) : orderItems;
             const renderItem = (item, index, production = false) => {
                 const itemName = `${qzSettings.options.showItemNumber && o.type !== 'MESA' ? `${index + 1}. ` : ''}${Number(item.qty) || 0}x ${esc(item.name || '')}`;
                 return `<div class="${production && qzSettings.options.largeProductionFont ? 'tk-item tk-item-prod' : 'tk-item'}">${itemName}</div>${det(item, index)}`;

@@ -436,7 +436,7 @@ test('table preview requested remotely is confirmed only after the printer repor
 test('cashier processes one remote preview and reports printer failure', async () => {
     const calls = [];
     const context = {
-        tablePreviewWorkerBusy: false,
+        tablePreviewWorkerBusy: false, tablePreviewGenerations: new Map(),
         lastTablePreviewWorkerError: '',
         currentUser: { id: 1 },
         isPrintAgentConnected: () => true,
@@ -469,11 +469,18 @@ test('cashier reuses a printed waiter preview only while the table remains uncha
     ];
     const bill = { ...shared.createMesaBill(2, orders, null, 'Garçom'), waiterPreview: true };
     const previews = new Map();
+    const stored = new Map();
     const calls = [];
     const messages = [];
     const elements = new Map();
     const context = {
         window: { GabryelleMesa: shared }, printedWaiterPreviews: previews,
+        pendingTablePreviewPrints: new Map(), tablePreviewGenerations: new Map(),
+        localStorage: {
+            getItem: key => stored.get(key) || null,
+            setItem: (key, value) => stored.set(key, value),
+            removeItem: key => stored.delete(key)
+        },
         tablePreviewWorkerBusy: false, lastTablePreviewWorkerError: '',
         currentUser: { id: 1, name: 'Caixa' }, isPrintAgentConnected: () => true,
         PRINT_AGENT_PRESENCE_SOURCE_ID: 'caixa-1',
@@ -482,13 +489,14 @@ test('cashier reuses a printed waiter preview only while the table remains uncha
         isOrderOpen: order => !order.paid && order.status !== 'CANCELADO',
         pendingPaymentTarget: null,
         createMesaBill: (number, entries) => shared.createMesaBill(number, entries, null, 'Caixa'),
-        printTablePreview: value => calls.push(value),
+        printTablePreview: async value => { calls.push(value); return true; },
         money: String, PAYS: [], addPaymentLine() {}, updatePaymentPreview() {},
         $: id => {
             if (!elements.has(id)) elements.set(id, { classList: { toggle() {}, add() {}, remove() {} }, value: '', textContent: '', innerHTML: '', checked: false });
             return elements.get(id);
         }
     };
+    extractFunction('        function tablePreviewStorageKey(', '        async function processTablePreviewPrintJob()', 'requestTablePreview', context);
     const processJob = extractFunction(
         '        async function processTablePreviewPrintJob()',
         '        async function printTablePreview(',
@@ -504,18 +512,64 @@ test('cashier reuses a printed waiter preview only while the table remains uncha
     await processJob();
     assert.match(messages.at(-1), /mesa 2.*pagamento/);
     openPayment(orders, 2);
+    openPayment(orders, 2);
     assert.equal(calls.length, 0);
-    await processJob();
+    assert.equal(elements.get('payment-later-button').textContent, 'Deixar pendente');
     orders[0].items[0].qty = 2;
     orders[0].sub = 100;
     orders[0].svc = 10;
     orders[0].total = 110;
     openPayment(orders, 2);
     assert.equal(calls.length, 1);
+    await Promise.all(context.pendingTablePreviewPrints.values());
+    openPayment(orders, 2);
+    assert.equal(calls.length, 1);
     assert.equal(calls[0].total, 110);
     const adjustment = shared.createMesaBill(2, orders, { removeService: true, discounts: [0], totalCents: 10000 });
     assert.equal(adjustment.svc, 0);
     assert.equal(adjustment.total, 100);
+});
+
+test('pré-conta local é impressa uma vez, sobrevive à recarga e só registra sucesso', async () => {
+    const shared = require('../mesa-conta-compartilhada.js');
+    const stored = new Map();
+    let resolvePrint;
+    let calls = 0;
+    const context = {
+        window: { GabryelleMesa: shared }, printedWaiterPreviews: new Map(),
+        pendingTablePreviewPrints: new Map(), tablePreviewGenerations: new Map(),
+        localStorage: {
+            getItem: key => stored.get(key) || null,
+            setItem: (key, value) => stored.set(key, value),
+            removeItem: key => stored.delete(key)
+        },
+        printTablePreview: () => { calls++; return new Promise(resolve => { resolvePrint = resolve; }); },
+        toast() {}, console
+    };
+    const request = extractFunction('        function tablePreviewStorageKey(', '        async function processTablePreviewPrintJob()', 'requestTablePreview', context);
+    const bill = shared.createMesaBill(2, [{ id: 1, items: [], sub: 50, svc: 5, total: 55 }]);
+
+    request(bill);
+    request(bill);
+    assert.equal(calls, 1);
+    resolvePrint(false);
+    await Promise.all(context.pendingTablePreviewPrints.values());
+    assert.equal(stored.size, 0);
+
+    request(bill);
+    resolvePrint(true);
+    await Promise.all(context.pendingTablePreviewPrints.values());
+    context.printedWaiterPreviews.clear();
+    request(bill);
+    assert.equal(calls, 2);
+
+    context.clearTablePreview(2);
+    request(bill);
+    assert.equal(calls, 3);
+    context.clearTablePreview(2);
+    resolvePrint(true);
+    await Promise.all(context.pendingTablePreviewPrints.values());
+    assert.equal(stored.size, 0);
 });
 
 test('opening table payment refreshes shared orders and refuses an unconfirmed state', async () => {
@@ -580,7 +634,7 @@ test('table and delivery order numbers are prominent on their receipts', async (
             tableMessage: ''
         },
         tkEnd: '',
-        window: {}
+        window: { GabryelleMesa: require('../mesa-conta-compartilhada.js') }
     };
     const thermalMarkup = extractFunction(
         '        async function thermalMarkup(',
@@ -623,12 +677,52 @@ test('table and delivery order numbers are prominent on their receipts', async (
     assert.match(optionalService, /1x Pizza<\/span><span>30<\/span>/);
 });
 
+test('pré-conta impressa agrupa itens iguais mesmo quando recebe linhas separadas', async () => {
+    const shared = require('../mesa-conta-compartilhada.js');
+    const context = {
+        thermalBrandMarkup: async () => '', where: () => 'Mesa 2', esc: String, money: String,
+        S: { menu: { ac: [] } }, qzSettings: { layoutDensity: 'compact', options: {} },
+        tkEnd: '', window: { GabryelleMesa: shared }
+    };
+    const thermalMarkup = extractFunction(
+        '        async function thermalMarkup(',
+        '        async function printThermal(',
+        'thermalMarkup',
+        context
+    );
+    const refrigerante = { name: 'Refrigerante', category: 'Bebidas', qty: 1, price: 6, det: [] };
+    const order = {
+        id: 1, type: 'MESA', mesa: 2, at: Date.now(), accountPreview: true,
+        items: [
+            { ...refrigerante, tableBatchId: '1' },
+            { ...refrigerante, tableBatchId: '2' },
+            { ...refrigerante, tableBatchId: '3' },
+            { ...refrigerante, price: 7 },
+            { ...refrigerante, obs: 'Sem gelo' }
+        ],
+        sub: 31, svc: 3.1, discount: 1, total: 33.1
+    };
+    const original = JSON.stringify(order.items);
+    const markup = await thermalMarkup('caixa', order);
+    assert.match(markup, /3x Refrigerante<\/span><span>18<\/span>/);
+    assert.match(markup, /1x Refrigerante<\/span><span>7<\/span>/);
+    assert.match(markup, /1x Refrigerante<\/span><span>6<\/span>[\s\S]*OBS: Sem gelo/);
+    assert.match(markup, /Subtotal<\/span><span>31<\/span>/);
+    assert.match(markup, /TOTAL DA CONTA<\/span><span>33.1<\/span>/);
+    assert.equal(JSON.stringify(order.items), original);
+
+    const prepared = shared.createMesaBill(2, [order]);
+    assert.match(await thermalMarkup('caixa', prepared), /3x Refrigerante<\/span><span>18<\/span>/);
+    const kitchen = await thermalMarkup('kitchen', order);
+    assert.equal((kitchen.match(/1x REFRIGERANTE/g) || []).length, 5);
+});
+
 test('receipts never request a logo', async () => {
     const context = {
         thermalBrandMarkup: async (...args) => { assert.equal(args.length, 0); return '<div>Restaurante</div>'; },
         where: order => order.type, esc: String, money: String,
         S: { menu: { ac: [] } }, qzSettings: { layoutDensity: 'compact', options: {} },
-        tkEnd: '', window: {}
+        tkEnd: '', window: { GabryelleMesa: require('../mesa-conta-compartilhada.js') }
     };
     const thermalMarkup = extractFunction(
         '        async function thermalMarkup(',
@@ -882,7 +976,7 @@ test('closing a table persists adjustments and payment allocations including a f
         isOrderOpen: order => !order.paid,
         where: () => 'Mesa 2',
         money: value => String(value),
-        closePaymentModal() {},
+        closePaymentModal() {}, clearTablePreview() {},
         renderAll() {},
         toast() {},
         $: id => {
@@ -912,6 +1006,37 @@ test('closing a table persists adjustments and payment allocations including a f
     assert.ok(context.S.caixa.movs.every(movement => movement.serviceFeePaidCents === 0));
 });
 
+test('fechar, reabrir e receber novamente mantém somente uma venda ativa no caixa', async () => {
+    const orders = [{ id: 1, type: 'MESA', mesa: 2, status: 'PRONTO', paid: false, total: 110, sub: 100, svc: 10, items: [] }];
+    const context = {
+        S: { orders, caixa: { id: 1, status: 'ABERTO', movs: [] }, caixaHistory: [] },
+        currentUser: { name: 'Caixa' }, canHandleOnlineOrders: () => true,
+        paymentSaving: false, orderCancellationPending: false, deliveryDispatchPending: false,
+        cashStatusSyncPending: false, deliveryEditPending: false, supabaseClient: null,
+        pendingPaymentTarget: { mesaNumber: 2, orderIds: ['1'] },
+        caixaAberto: () => true, mesaOrders: () => orders.filter(order => !order.paid),
+        isOrderOpen: order => !order.paid && order.status !== 'CANCELADO',
+        readPaymentDraft: () => ({
+            result: { remainingCents: 0, payments: [{ method: 'PIX', amountCents: 11000 }], changeCents: 0 },
+            adjustments: { removeService: false, discounts: [0] }
+        }),
+        where: () => 'Mesa 2', money: String, save: async () => true, confirm: () => true,
+        closePaymentModal() {}, clearTablePreview() {}, renderAll() {}, toast() {}
+    };
+    extractFunction('        function allocateServiceFeeCents(', '        function paidServiceFeeCents(', 'allocateServiceFeeCents', context);
+    const confirmPayment = extractFunction('        function confirmOrderPayment(', '        function cancelOrder(', 'confirmOrderPayment', context);
+    const reopen = extractFunction('        async function reopenTable(', '        async function cancelOrderAsync(', 'reopenTable', context);
+    await confirmPayment();
+    assert.equal(orders[0].paid, true);
+    await reopen(1);
+    assert.equal(orders[0].paid, false);
+    await confirmPayment();
+    assert.equal(orders[0].paid, true);
+    assert.deepEqual(context.S.caixa.movs.map(movement => movement.type), ['Venda cancelada', 'Venda']);
+    assert.equal(context.S.caixa.movs.filter(movement => movement.type === 'Venda').reduce((sum, movement) => sum + movement.v, 0), 110);
+    assert.equal(context.S.caixa.movs[1].serviceFeePaidCents, 1000);
+});
+
 test('table payment records proportional service once even when the discount covers one order', async () => {
     const orders = [
         { id: 1, type: 'MESA', mesa: 2, total: 110, svc: 10, items: [] },
@@ -926,7 +1051,7 @@ test('table payment records proportional service once even when the discount cov
             adjustments: { removeService: false, discounts: [11000, 0] }
         }),
         where: () => 'Mesa 2', money: String, save: async () => true,
-        closePaymentModal() {}, renderAll() {}, toast() {}
+        closePaymentModal() {}, clearTablePreview() {}, renderAll() {}, toast() {}
     };
     extractFunction('        function allocateServiceFeeCents(', '        function paidServiceFeeCents(', 'allocateServiceFeeCents', context);
     const confirm = extractFunction('        function confirmOrderPayment(', '        function cancelOrder(', 'confirmOrderPayment', context);
@@ -950,7 +1075,7 @@ test('table payment records the paid service once while retaining both payment a
             adjustments: { removeService: false, discounts: [0] }
         }),
         where: () => 'Mesa 2', money: String, save: async () => true,
-        closePaymentModal() {}, renderAll() {}, toast() {}
+        closePaymentModal() {}, clearTablePreview() {}, renderAll() {}, toast() {}
     };
     extractFunction('        function allocateServiceFeeCents(', '        function paidServiceFeeCents(', 'allocateServiceFeeCents', context);
     const confirm = extractFunction('        function confirmOrderPayment(', '        function cancelOrder(', 'confirmOrderPayment', context);
@@ -976,7 +1101,7 @@ test('a table can be fully discounted and closed without a payment', async () =>
         isOrderOpen: order => !order.paid,
         where: () => 'Mesa 2',
         money: value => String(value),
-        closePaymentModal() {},
+        closePaymentModal() {}, clearTablePreview() {},
         renderAll() {},
         toast() {},
         $: id => {
